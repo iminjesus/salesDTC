@@ -1091,8 +1091,17 @@ def read_history(folder: Path, plan, canon, months: list, levels: dict,
                       # needed only to say whether a gift will run in the
                       # month being priced; for the window it already
                       # happened and the export shows it.
+                      # Two ways a day is a gift day, and the
+                      # second needs no text at all: the plan resolved a
+                      # GWP line to this product, **or** the line went
+                      # out at nil. A gift that happened is a gift
+                      # whether or not its name could be parsed - and a
+                      # GWP named only by its family never resolves, so
+                      # without this its free units land in the offer
+                      # bucket and water down an ordinary promotion.
                       gift=(clean_quiet
-                            and r['day'] in h.gift_days.get(code, ())),
+                            and (r['amt'] <= 0
+                                 or r['day'] in h.gift_days.get(code, ()))),
                       bare=((r['day'] is not None and r['amt'] > 0
                              and not offer_on(live, code, r['day'],
                                               chan_key(r)))
