@@ -246,7 +246,7 @@ class History:
     """
 
     def __init__(self, half: float = 0.0, ref: int | None = None,
-                 pooled: bool = False, by_units: bool = True):
+                 pooled: bool = True, by_units: bool = True):
         self.half = max(0.0, half or 0.0)
         self.pooled = pooled
         # True pools a group's promoted lines against its unpromoted ones;
@@ -523,31 +523,38 @@ class History:
         return out[0], out[1], split
 
     def asp(self, code):
-        """What the product fetched over the window, one month one vote.
+        """What the product fetched over the window, pooled over units.
 
-        **A product sells most when it is cheapest.** An ASP pooled over a
-        window - all the revenue over all the units - is therefore weighted
-        towards its own cheap months, and what is being predicted is not a
-        unit but a *month*. So the window over-states the discount, and it
-        over-states it in the same direction every time: on October the
-        backtest puts a flat pooled window 4.2 points deep per product,
-        never the other way.
+        All the revenue over all the units, and the same way every
+        discount in this module is read - the two used to disagree, and
+        a window read two ways answers two different questions.
 
-        That is also why a half-life appears to fix it and does not. The
-        bias is selection, not age; shortening the window drops whichever
-        heavy months happen to sit at the back, which works for a quiet
-        month like October and reverses for a loud one like November, so
-        the fitted half-life would have to be re-fitted every month. One
-        month one vote needs no fitting and holds whatever the month is.
+        **It was one month one vote, and the reason was real.** A product
+        sells most when it is cheapest, so a pooled window leans on its
+        own cheap months; what is being predicted is not a unit but a
+        *month*, and an October backtest put a flat pooled window 4.2
+        points deep per product, never the other way. One month one vote
+        removed exactly that.
 
-        A month under MIN_UNITS does not get a vote - averaging a month of
-        three units beside a month of three hundred trades a bias for a
-        variance - and a product without MIN_MONTHS of them keeps the
-        pooled figure it always had. Two numbers are not an average: a
-        colour variant selling eight a month clears the bar in two months
-        of six and the mean of those two carries more noise than the bias
-        it removes, which showed up as MX's scatter rising while its level
-        fell.
+        What changed is the window, not the argument. Those 4.2 points
+        were measured over a window that carried **vouchers, gifts and
+        launch prices** - a cheap month was cheap because it was
+        polluted, and the vote was correcting the pollution at one
+        remove. `--floor` and `--ceil` remove the voucher lines, the
+        gift rung takes the nil-revenue units out of the ordinary
+        buckets, and the clearance drop takes the launches. On the
+        window that is left, pooling measures better.
+
+        Correcting twice is the thing to avoid. On SM-F971BZWGATS the
+        floor took August's clean ASP from 1,538 to 1,776; weighting the
+        corrected August by its real volume is the answer, and voting it
+        down again would subtract the same pollution a second time.
+        Pooled 1,834 against a voted 1,937 on that product.
+
+        `--vote-asp` puts the vote back. With it, a month under
+        MIN_UNITS gets no vote and a product without MIN_MONTHS of them
+        falls back to the pooled figure anyway - two numbers are not an
+        average.
         """
         q, a, raw = self.skus.get(code, [0.0, 0.0, 0.0])
         if raw < MIN_UNITS or q <= 0:
@@ -940,7 +947,7 @@ def launch_span(plan, grace: int = 0,
 
 def read_history(folder: Path, plan, canon, months: list, levels: dict,
                  say=print, half: float = 0.0, source: str = 'auto',
-                 want_days: bool = True, pooled: bool = False,
+                 want_days: bool = True, pooled: bool = True,
                  by_units: bool = True, skip=None,
                  clean_quiet: bool = False, drop_day=None,
                  band=None, no_deals: bool = False,
@@ -2720,7 +2727,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             source: str = 'auto', new_cap: float = 0.0,
             no_mix: bool = False, flat_days: bool = False,
             by_units: bool = True, model: str = 'simple',
-            explain: bool = False, pooled: bool = False,
+            explain: bool = False, pooled: bool = True,
             campaigns: str = '', clearance: bool = True,
             why=(), quiet_list: bool = False,
             promo_first: bool = True, actual: bool = False,
@@ -4121,11 +4128,13 @@ def main() -> int:
                     choices=('auto', 'dtc', 'orders'),
                     help='where the history comes from: the DTC export where '
                          'the folder has one (default), or the order export')
-    ap.add_argument('--pooled-asp', dest='pooled', action='store_true',
-                    help="the window's ASP pooled over its units, as it was "
-                         'before - a product sells most when it is cheapest, '
-                         'so this reads the window a couple of points too '
-                         'cheap')
+    ap.add_argument('--vote-asp', dest='pooled', action='store_false',
+                    help="one month one vote for the window's ASP, instead "
+                         'of pooling it over units. It was the default '
+                         'until the window stopped carrying vouchers and '
+                         'gifts; once those were out, pooling measured '
+                         'better and matches how every discount here is '
+                         'read')
     ap.add_argument('--asp-first', dest='promo_first',
                     action='store_false',
                     help='take the product\u2019s blended ASP and nudge it '

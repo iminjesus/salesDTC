@@ -339,6 +339,8 @@ def split_entry(entry: str, shared: dict):
             over['ceil'] = float(val) / 100.0
         elif key in ('pooled', 'pooled-asp'):
             over['pooled'] = True
+        elif key in ('vote', 'vote-asp'):
+            over['pooled'] = False
         elif key == 'words':
             over['words'] = True
         elif key == 'back':
@@ -361,7 +363,7 @@ def split_entry(entry: str, shared: dict):
                              '(keep, scope, drop-launch, clean, grace, '
                              'band, nodeals, novouch, floor, ceil, '
                              'trimin, learn, back, decay, words, '
-                             'pooled)')
+                             'vote)')
     return name, over
 
 
@@ -514,9 +516,9 @@ def main() -> int:
     ap.add_argument('--grace', type=int, default=None, metavar='N',
                     help='passed to the re-price: leave the launch out by '
                          'date, its written end pushed out N days')
-    ap.add_argument('--pooled-asp', dest='pooled', action='store_true',
-                    help='passed to the re-price: the ASP pooled over '
-                         'its units rather than one month one vote')
+    ap.add_argument('--vote-asp', dest='pooled', action='store_false',
+                    help='passed to the re-price: one month one vote for '
+                         'the ASP instead of pooling it over units')
     ap.add_argument('--words', action='store_true',
                     help='passed to the re-price: price an unprecedented '
                          'offer day at what the plan says is on it')

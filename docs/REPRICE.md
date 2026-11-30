@@ -317,7 +317,29 @@ every product used before.
 off its own promoted and quiet days, `by chan` the share of those mixed
 B2B against B2C.
 
-### One month is one vote
+### One month was one vote; the ASP now pools over units
+
+**The ASP is the pooled total again** - all the revenue over all the
+units - which is how every discount in this module is read. The two used
+to disagree, and a window read two ways answers two different questions:
+on `SM-F971BZWGATS` the discount rung said 1,834 while the ASP beside it
+said 1,937, over the same three months.
+
+The argument for the vote was real and is recorded below. What changed is
+the **window**, not the argument. Those 4.2 points were measured over a
+window carrying vouchers, gifts and launch prices - a cheap month was
+cheap because it was polluted, and the vote corrected the pollution at one
+remove. `--floor`/`--ceil` take the voucher lines out, the gift rung takes
+the nil-revenue units out of the ordinary buckets, and the clearance drop
+takes the launches. On what is left, pooling measures better, and
+correcting twice is the thing to avoid: the floor took that product's
+August from 1,538 to 1,776, and voting it down again subtracts the same
+pollution a second time.
+
+`--vote-asp` puts the vote back, and everything below describes what it
+does.
+
+---
 
 **A product sells most when it is cheapest.** An ASP pooled over a window -
 all its revenue over all its units - is therefore weighted towards its own
@@ -344,8 +366,7 @@ happen to sit at the back, which works for a quiet month like October -
 the fit puts the best half-life near 0.25 - and reverses for a loud one
 like November, so the half-life would have to be re-fitted every month.
 That is a parameter, not a model. One month one vote needs no fitting and
-holds whichever month is being priced. `--pooled-asp` restores the old
-behaviour for comparison.
+holds whichever month is being priced.
 
 **The bar interacts with the special-campaign filter, and `--min-months`
 is there to re-measure it.** Three was better than two when every month of
