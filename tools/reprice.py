@@ -1980,6 +1980,22 @@ def why_one(codes, hist, out, levels, say, clearance: bool = True):
                 f"lines")
             say(f"    {p['on'] * 100:.0f}% of the month\u2019s days carry a "
                 'campaign name')
+            # Is the gift machinery touching this product at all? The
+            # question comes up whenever a price looks too cheap, and
+            # the two halves of the answer sit in different places: how
+            # many days of the month the plan gives it away, and how
+            # many of its window units landed in the gift bucket.
+            gave = p.get('gave') or 0
+            gq = (hist.gs.get(k) or [0.0, 0.0, 0.0])[2]
+            if gave or gq:
+                say(f'\n    gift: the plan gives this product away on '
+                    f"{gave} of the month\u2019s {p['days']} day(s), and "
+                    f'{gq:,.0f} of its window unit(s)\n    went out on a '
+                    'day it was given away')
+            else:
+                say('\n    gift: nothing gives this product away, in the '
+                    'window or in the month.\n    No gift rung can have '
+                    'touched its price')
             if p.get('bare') is not None:
                 say(f"    {p['bare'] * 100:.0f}% of them carry no live "
                     'offer, which is what the no-offer rungs ask.')
@@ -2680,6 +2696,8 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                 'b2b': b2b, 'price': price, 'on': on / len(days),
                 'bare': ((sum(0 if offered(d) else 1 for d in days)
                           / len(days)) if in_scope else None),
+                'gave': sum(1 for d in days
+                            if d in (hist.gift_days.get(k) or ())),
                 'tilt': not flat_days, 'days': len(days),
                 'rows': [(c, f, n, *gave[(c, f)], pull_for(
                     '' if c in ('(no campaign)', 'an unnamed offer')
