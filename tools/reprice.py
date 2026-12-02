@@ -2348,7 +2348,7 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
               by_units: bool = True, plan_mix=None, gscm_at=None,
               new_from: str = 'sheet', quote_first: bool = False,
               clean_quiet: bool = False, trim_in=None,
-              words: bool = False, blind: bool = False):
+              words: bool = False, blind=None):
     """One material's re-priced month, and how it was arrived at.
 
     The month is walked a day at a time because a campaign covers days, not
@@ -2581,10 +2581,18 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
         # about the right quantity rather than a confident answer to
         # the wrong question.
         if blind:
-            d = hist.own(k)
-            if d is not None:
-                return 'off', d, 'its blended rate - the plan is blank'
-            for sc, name in ladder[:deep]:
+            # `--blind LEVEL` says where to start. A product's own
+            # blended rate is the most specific answer, but with the
+            # deepest promotions taken out of the window a thin product
+            # can be left with very little, and the group it sits in is
+            # steadier than it is. Which wins is a measurement, so the
+            # level is a setting.
+            at = SCOPES.index(blind) if blind in SCOPES else 0
+            if at == 0:
+                d = hist.own(k)
+                if d is not None:
+                    return 'off', d, 'its blended rate - the plan is blank'
+            for sc, name in ladder[max(0, at - 1):deep]:
                 if sc[1] is None:
                     continue
                 d = hist.lent(sc, ANY, by_units)
@@ -2846,7 +2854,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             new_from: str = 'sheet', keep=(),
             drop_launch: bool = False,
             clean_quiet: bool = False, words: bool = False,
-            blind: bool = False,
+            blind=None,
             grace: int | None = None, band=None,
             no_deals: bool = False, no_vouch=(),
             floor=None, ceil=None, trim_in=(), learn=None) -> dict:
@@ -4187,12 +4195,14 @@ def main() -> int:
                          'end pushed out N days - the plan stops writing '
                          'the offer before the price moves. Off by '
                          'default; N is fitted, so measure several')
-    ap.add_argument('--blind', action='store_true',
+    ap.add_argument('--blind', nargs='?', const='sku', default=None,
+                    choices=SCOPES, metavar='LEVEL',
                     help='the promotion plan has not been written for '
-                         'this month yet. Price every day at what the '
-                         'product fetches across promoted and quiet days '
-                         'alike, instead of asking a blank plan what is '
-                         'running and being told nothing')
+                         'this month yet. Price at what the product - or '
+                         'with a LEVEL (range, div3, div1), the group it '
+                         'sits in - fetches across promoted and quiet '
+                         'days alike, instead of asking a blank plan '
+                         'what is running and being told nothing')
     ap.add_argument('--words', action='store_true',
                     help='for a day no measured rung can answer, price '
                          'it at what the plan\u2019s Offer_Detail says is '

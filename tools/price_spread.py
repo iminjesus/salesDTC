@@ -342,7 +342,7 @@ def split_entry(entry: str, shared: dict):
         elif key in ('vote', 'vote-asp'):
             over['pooled'] = False
         elif key == 'blind':
-            over['blind'] = True
+            over['blind'] = val.strip() or 'sku'
         elif key == 'words':
             over['words'] = True
         elif key == 'back':
@@ -521,10 +521,11 @@ def main() -> int:
     ap.add_argument('--vote-asp', dest='pooled', action='store_false',
                     help='passed to the re-price: one month one vote for '
                          'the ASP instead of pooling it over units')
-    ap.add_argument('--blind', action='store_true',
+    ap.add_argument('--blind', nargs='?', const='sku', default=None,
+                    metavar='LEVEL',
                     help='passed to the re-price: the plan is not '
                          'written for this month, so price at the '
-                         'blended rate')
+                         'blended rate of the product or of LEVEL')
     ap.add_argument('--words', action='store_true',
                     help='passed to the re-price: price an unprecedented '
                          'offer day at what the plan says is on it')
