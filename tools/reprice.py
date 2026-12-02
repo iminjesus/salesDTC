@@ -359,9 +359,40 @@ class History:
         """
         if qty <= 0:
             return
+        w = self.weight(day)
+        if amt <= 0:
+            # **A unit given away is not a price.** It goes to the gift
+            # tallies and nowhere else: not into the ASP, not into any
+            # discount, not into the quiet rate.
+            #
+            # It has to be kept - it is a unit the plan counted, and the
+            # realised price it is scored against includes it - but
+            # letting it into the ordinary buckets makes every one of
+            # them cheaper by the product's giveaway share, forever.
+            # That is wrong twice over. For a month the plan says is
+            # running a gift, the gift rung answers and the ordinary
+            # buckets should be clean. For a month nobody knows about -
+            # `--blind`, a January priced in early December - there is
+            # no reason at all to carry somebody else's past giveaway
+            # into the forecast, and carrying it reads the month cheap
+            # by exactly that share.
+            self.gs[code][0] += qty * w
+            self.gs[code][1] += 0.0
+            self.gs[code][2] += qty
+            for scope in self.scopes(code, level):
+                self.vol[(scope, camp)] += qty
+                if scope[0] != 'sku':
+                    self.members[scope].add(code)
+                if rrp:
+                    for c in (chan, ''):
+                        if c is None:
+                            continue
+                        t = self.gq[(scope, c)]
+                        t[1] += qty * rrp * w
+                        t[2] += qty
+            return
         if bare is None:
             bare = not camp
-        w = self.weight(day)
         if rrp:
             on = 'on' if camp else 'off'
             kind = 'deal' if deal else 'clean'
@@ -1162,9 +1193,12 @@ def read_history(folder: Path, plan, canon, months: list, levels: dict,
                       # GWP named only by its family never resolves, so
                       # without this its free units land in the offer
                       # bucket and water down an ordinary promotion.
+                      # A nil line is handled by `add` itself,
+                      # whatever the flags say. This is the other kind
+                      # of gift-day line: one that was paid for on a
+                      # day the product was also being given away.
                       gift=(clean_quiet
-                            and (r['amt'] <= 0
-                                 or r['day'] in h.gift_days.get(code, ()))),
+                            and r['day'] in h.gift_days.get(code, ())),
                       bare=((r['day'] is not None and r['amt'] > 0
                              and not offer_on(live, code, r['day'],
                                               chan_key(r)))

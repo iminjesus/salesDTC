@@ -1141,6 +1141,26 @@ product or to none, and the run counts the ambiguous ones separately:
 
 The brackets are unaffected: `(LS51H)` names one model and marks one.
 
+### A nil line is kept, and kept out of every ordinary tally
+
+A unit given away is **not a price**. It goes to the gift tallies and
+nowhere else - not into the ASP, not into any discount, not into the
+quiet rate.
+
+It has to be kept: it is a unit the plan counted, and the realised price
+it is scored against includes it. But letting it into the ordinary
+buckets makes every one of them cheaper by the product's giveaway share,
+for good. That is wrong twice over:
+
+- for a month the plan says is running a gift, the **gift rung** answers
+  and the ordinary buckets should be clean;
+- for a month nobody knows about - `--blind`, a January priced in early
+  December - there is no reason at all to carry a past giveaway into the
+  forecast, and carrying it reads the month cheap by exactly that share.
+
+`--floor` is told to skip nil lines, so it does not catch them either.
+This is the rule that keeps them out.
+
 ### For the window, the export already says it
 
 Neither route is needed to read the **past**. A line at nil revenue is a
