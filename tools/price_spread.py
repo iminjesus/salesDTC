@@ -341,6 +341,8 @@ def split_entry(entry: str, shared: dict):
             over['pooled'] = True
         elif key in ('vote', 'vote-asp'):
             over['pooled'] = False
+        elif key == 'blind':
+            over['blind'] = True
         elif key == 'words':
             over['words'] = True
         elif key == 'back':
@@ -363,7 +365,7 @@ def split_entry(entry: str, shared: dict):
                              '(keep, scope, drop-launch, clean, grace, '
                              'band, nodeals, novouch, floor, ceil, '
                              'trimin, learn, back, decay, words, '
-                             'vote)')
+                             'vote, blind)')
     return name, over
 
 
@@ -519,6 +521,10 @@ def main() -> int:
     ap.add_argument('--vote-asp', dest='pooled', action='store_false',
                     help='passed to the re-price: one month one vote for '
                          'the ASP instead of pooling it over units')
+    ap.add_argument('--blind', action='store_true',
+                    help='passed to the re-price: the plan is not '
+                         'written for this month, so price at the '
+                         'blended rate')
     ap.add_argument('--words', action='store_true',
                     help='passed to the re-price: price an unprecedented '
                          'offer day at what the plan says is on it')
@@ -555,6 +561,7 @@ def main() -> int:
     shared = {'by_units': args.by_units, 'keep': args.keep,
               'drop_launch': args.drop_launch,
               'clean_quiet': args.clean_quiet, 'words': args.words,
+              'blind': args.blind,
               'pooled': args.pooled,
               'grace': args.grace,
               'band': __import__('reprice').band_of(args.band),

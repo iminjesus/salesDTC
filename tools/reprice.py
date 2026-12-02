@@ -945,6 +945,69 @@ def launch_span(plan, grace: int = 0,
     return out
 
 
+def plan_cover(plan, months, ym, say=print) -> float:
+    """How much of each month the promotion plan actually describes.
+
+    Every rung above the blended ones asks the plan a question about the
+    month being priced: which campaign covered this day, whether an
+    offer was live, whether the product is being given away. **A month
+    the plan has not been written for answers "nothing" to all three**,
+    and nothing is not the same as no promotions - it is no information.
+
+    Priced that way, a January forecast made in early December reads as
+    a January with nothing running, which no January has ever been. The
+    error is one-sided and large: every rung that would have discounted
+    the day is silent, so the month comes out at the product's ordinary
+    price.
+
+    Returns the priced month's coverage against the window's own
+    average, as a ratio - 1.0 is a month described as fully as the
+    months behind it, and near nought is a blank page.
+    """
+    def at(m):
+        a, b = month_days(m)[0], month_days(m)[-1]
+        live, offers = set(), set()
+        for r in plan.rows:
+            c = PM.code_norm(r.get('code') or '')
+            if not c:
+                continue
+            s_, e_ = r.get('start'), r.get('end')
+            if (s_ and s_ > b) or (e_ and e_ < a):
+                continue
+            live.add(c)
+            if offer_values(r.get('detail') or '') or is_gift(r):
+                offers.add(c)
+        return len(live), len(offers)
+
+    say('\n  how much of each month the promotion plan describes:')
+    say(f"    {'month':>9}{'products with a line':>22}"
+        f"{'with money or a gift on it':>28}")
+    was = []
+    for m in list(months) + [ym]:
+        n, o = at(m)
+        mark = '  <- the month being priced' if m == ym else ''
+        say(f'    {m:>9}{n:>22,}{o:>28,}{mark}')
+        if m != ym:
+            was.append(o)
+    now = at(ym)[1]
+    avg = (sum(was) / len(was)) if was else 0.0
+    share = (now / avg) if avg else 1.0
+    if share < 0.5:
+        say(f'\n  the month being priced is described {share * 100:.0f}% '
+            'as well as the months behind it.')
+        say('  Every rung that reads the plan will answer "nothing is '
+            'running", and a month with')
+        say('  no plan is not a month with no promotions - it is a month '
+            'with no information.')
+        say('  Priced as written it comes out at the ordinary price, '
+            'which is one-sided and')
+        say('  large. **--blind** prices it at what the product fetches '
+            'across promoted and')
+        say('  quiet days alike, which is the honest answer when the mix '
+            'is unknown')
+    return share
+
+
 def read_history(folder: Path, plan, canon, months: list, levels: dict,
                  say=print, half: float = 0.0, source: str = 'auto',
                  want_days: bool = True, pooled: bool = True,
@@ -2285,7 +2348,7 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
               by_units: bool = True, plan_mix=None, gscm_at=None,
               new_from: str = 'sheet', quote_first: bool = False,
               clean_quiet: bool = False, trim_in=None,
-              words: bool = False):
+              words: bool = False, blind: bool = False):
     """One material's re-priced month, and how it was arrived at.
 
     The month is walked a day at a time because a campaign covers days, not
@@ -2509,6 +2572,28 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
         # window answers neither: the median product sold 67% of its
         # window under a live offer, and its no-offer price came out
         # dearer on 75% of the book.
+        # The plan has not been written for this month, so no question
+        # put to it is worth asking: every rung above would answer
+        # "nothing is running" and price an ordinary month. What the
+        # product fetches **across promoted and quiet days alike** is
+        # the honest answer when the mix is unknown - it is the mix the
+        # window happened to have, which is a guess, but it is a guess
+        # about the right quantity rather than a confident answer to
+        # the wrong question.
+        if blind:
+            d = hist.own(k)
+            if d is not None:
+                return 'off', d, 'its blended rate - the plan is blank'
+            for sc, name in ladder[:deep]:
+                if sc[1] is None:
+                    continue
+                d = hist.lent(sc, ANY, by_units)
+                if d is not None:
+                    return 'off', d, f'{name} blended - the plan is blank'
+            if own_asp:
+                return 'at', own_asp, 'its ASP - the plan is blank'
+            return None, None, None
+
         # A day the plan gives this product away. Not an offer like the
         # others: the unit leaves at nil, and the only question is what
         # share of the day's units were gifts rather than sales.
@@ -2761,6 +2846,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             new_from: str = 'sheet', keep=(),
             drop_launch: bool = False,
             clean_quiet: bool = False, words: bool = False,
+            blind: bool = False,
             grace: int | None = None, band=None,
             no_deals: bool = False, no_vouch=(),
             floor=None, ceil=None, trim_in=(), learn=None) -> dict:
@@ -2847,6 +2933,10 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             'product-day(s)')
 
     months = months_back(ym, back)
+    # Said before anything is priced, because a blank plan is not
+    # visible in the prices it produces - they look like an ordinary
+    # month, which is exactly the failure.
+    plan_cover(plan, months, ym, say=say)
     # A launch does not end where the plan stops naming it. A product in
     # its pre-order sells at the pre-order price on the days the plan calls
     # quiet as well, because the offer covered them - the campaign column
@@ -3036,7 +3126,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                 flat_days=flat_days, by_units=by_units,
                 plan_mix=plan_mix,
                 new_from=new_from, quote_first=model == 'quote',
-                clean_quiet=clean_quiet, words=words,
+                clean_quiet=clean_quiet, words=words, blind=blind,
                 trim_in=in_trim,
                 gscm_at=lambda c: (planned['items'].get(c)
                                    or planned['items'].get(PM.code_norm(c))
@@ -4097,6 +4187,12 @@ def main() -> int:
                          'end pushed out N days - the plan stops writing '
                          'the offer before the price moves. Off by '
                          'default; N is fitted, so measure several')
+    ap.add_argument('--blind', action='store_true',
+                    help='the promotion plan has not been written for '
+                         'this month yet. Price every day at what the '
+                         'product fetches across promoted and quiet days '
+                         'alike, instead of asking a blank plan what is '
+                         'running and being told nothing')
     ap.add_argument('--words', action='store_true',
                     help='for a day no measured rung can answer, price '
                          'it at what the plan\u2019s Offer_Detail says is '
@@ -4279,6 +4375,7 @@ def main() -> int:
                   new_from=args.new_from, keep=args.keep,
                   drop_launch=args.drop_launch,
                   clean_quiet=args.clean_quiet, words=args.words,
+                  blind=args.blind,
                   grace=args.grace,
                   band=band_of(args.band), no_deals=args.no_deals,
                   no_vouch=args.no_vouch,
