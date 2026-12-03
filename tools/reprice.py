@@ -3246,7 +3246,11 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                 v = (lv.get(n) or '').strip()
                 if v:
                     seen.setdefault(n, set()).add(v)
-        say(f"\n  --keep {', '.join(sorted(hold))} matched NO material - "
+        names = sorted(hold)
+        shown = ', '.join(names[:8])
+        if len(names) > 8:
+            shown += f' ... and {len(names) - 8:,} more'
+        say(f'\n  --keep {shown} matched NO material - '
             'nothing was held and this run is the')
         say('  same as one without it')
         if not seen:
