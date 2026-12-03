@@ -343,6 +343,10 @@ def split_entry(entry: str, shared: dict):
             over['pooled'] = False
         elif key in ('keepgifts', 'keep-gifts', 'gifts'):
             over['gifts_in'] = True
+        elif key in ('dropgifts', 'drop-gifts', 'nogifts'):
+            over['gifts_in'] = False
+        elif key in ('noblind', 'no-blind', 'plan'):
+            over['blind'] = None
         elif key == 'blind':
             over['blind'] = val.strip() or 'sku'
         elif key == 'words':
@@ -367,7 +371,7 @@ def split_entry(entry: str, shared: dict):
                              '(keep, scope, drop-launch, clean, grace, '
                              'band, nodeals, novouch, floor, ceil, '
                              'trimin, learn, back, decay, words, '
-                             'vote, blind, gifts)')
+                             'vote, blind, gifts, nogifts, noblind)')
     return name, over
 
 
@@ -500,10 +504,10 @@ def main() -> int:
                     help='passed to the re-price: leave out every line '
                          'more than PCT%% above what the product fetches '
                          'voucher-free')
-    ap.add_argument('--floor', type=float, default=None, metavar='PCT',
+    ap.add_argument('--floor', type=float, default=30.0, metavar='PCT',
                     help='passed to the re-price: leave out every line '
                          'more than PCT%% below what the product fetches '
-                         'voucher-free')
+                         'voucher-free (default 30; 0 turns it off)')
     ap.add_argument('--drop-voucher', dest='no_vouch', nargs='+',
                     default=(), metavar='NAME',
                     help='passed to the re-price: leave lines carrying '
@@ -523,14 +527,18 @@ def main() -> int:
     ap.add_argument('--vote-asp', dest='pooled', action='store_false',
                     help='passed to the re-price: one month one vote for '
                          'the ASP instead of pooling it over units')
-    ap.add_argument('--keep-gifts', dest='gifts_in', action='store_true',
-                    help='passed to the re-price: units given away count '
-                         'in the ordinary tallies')
-    ap.add_argument('--blind', nargs='?', const='sku', default=None,
+    ap.add_argument('--drop-gifts', dest='gifts_in',
+                    action='store_false',
+                    help='passed to the re-price: keep units given away '
+                         'out of the ordinary tallies')
+    ap.add_argument('--blind', nargs='?', const='sku', default='range',
                     metavar='LEVEL',
-                    help='passed to the re-price: the plan is not '
-                         'written for this month, so price at the '
-                         'blended rate of the product or of LEVEL')
+                    help='passed to the re-price: price at the blended '
+                         'rate of LEVEL (default range)')
+    ap.add_argument('--no-blind', dest='blind', action='store_const',
+                    const=None,
+                    help='passed to the re-price: walk the plan-aware '
+                         'ladder instead')
     ap.add_argument('--words', action='store_true',
                     help='passed to the re-price: price an unprecedented '
                          'offer day at what the plan says is on it')

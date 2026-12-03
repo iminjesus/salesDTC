@@ -247,7 +247,7 @@ class History:
 
     def __init__(self, half: float = 0.0, ref: int | None = None,
                  pooled: bool = True, by_units: bool = True,
-                 gifts_in: bool = False):
+                 gifts_in: bool = True):
         self.half = max(0.0, half or 0.0)
         self.pooled = pooled
         # Whether a unit given away counts in the ordinary tallies.
@@ -1056,7 +1056,7 @@ def read_history(folder: Path, plan, canon, months: list, levels: dict,
                  band=None, no_deals: bool = False,
                  no_vouch=(), floor=None, ceil=None,
                  trim_in=None, learn=None,
-                 gifts_in: bool = False) -> History:
+                 gifts_in: bool = True) -> History:
     """Every order line of those months, priced and banded by its campaign.
 
     The DTC export is preferred where the folder has one, because it carries
@@ -2898,7 +2898,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             new_from: str = 'sheet', keep=(),
             drop_launch: bool = False,
             clean_quiet: bool = False, words: bool = False,
-            blind=None, gifts_in: bool = False,
+            blind='range', gifts_in: bool = True,
             grace: int | None = None, band=None,
             no_deals: bool = False, no_vouch=(),
             floor=None, ceil=None, trim_in=(), learn=None) -> dict:
@@ -4188,12 +4188,13 @@ def main() -> int:
                     help=f'units a product needs before its own discount is '
                          f'read rather than its range\u2019s (default '
                          f'{MIN_UNITS})')
-    ap.add_argument('--floor', type=float, default=None, metavar='PCT',
+    ap.add_argument('--floor', type=float, default=30.0, metavar='PCT',
                     help='leave out every line more than PCT%% below what '
                          'the product fetches on its voucher-free lines, '
-                         'whichever voucher did it or none. One number, '
-                         'no list to keep, and a product with nothing odd '
-                         'in it loses nothing')
+                         'whichever voucher did it or none (default 30). '
+                         'One number, no list to keep, and a product with '
+                         'nothing odd in it loses nothing. --floor 0 '
+                         'turns it off')
     ap.add_argument('--learn', type=float, nargs='?', const=50.0,
                     default=None, metavar='PCT',
                     help='take the voucher stems the floor caught and '
@@ -4244,20 +4245,26 @@ def main() -> int:
                          'end pushed out N days - the plan stops writing '
                          'the offer before the price moves. Off by '
                          'default; N is fitted, so measure several')
-    ap.add_argument('--keep-gifts', dest='gifts_in', action='store_true',
-                    help='let units given away count in the ordinary '
-                         'tallies, so the blend carries the product\u2019s '
-                         'typical giveaway intensity. Out by default - a '
-                         'gift is not a price - but --blind assumes '
-                         'typical intensity about everything else')
-    ap.add_argument('--blind', nargs='?', const='sku', default=None,
+    ap.add_argument('--drop-gifts', dest='gifts_in', action='store_false',
+                    help='keep units given away out of the ordinary '
+                         'tallies. On by default they are in, so the '
+                         'blend carries the product\u2019s typical '
+                         'giveaway intensity - which is what the blend '
+                         'assumes about every other promotion')
+    ap.add_argument('--blind', nargs='?', const='sku', default='range',
                     choices=SCOPES, metavar='LEVEL',
-                    help='the promotion plan has not been written for '
-                         'this month yet. Price at what the product - or '
-                         'with a LEVEL (range, div3, div1), the group it '
-                         'sits in - fetches across promoted and quiet '
-                         'days alike, instead of asking a blank plan '
-                         'what is running and being told nothing')
+                    help='price at what the group a product sits in '
+                         'fetches across promoted and quiet days alike '
+                         '(default: its Product Range). The month being '
+                         'priced is not asked what promotions it runs - '
+                         'measured better than asking, on both months, '
+                         'and it still works when the plan for that '
+                         'month has not been written. --no-blind walks '
+                         'the plan-aware ladder instead')
+    ap.add_argument('--no-blind', dest='blind', action='store_const',
+                    const=None,
+                    help='walk the plan-aware ladder: campaigns, offer '
+                         'days, gift days, the plan\u2019s quoted price')
     ap.add_argument('--words', action='store_true',
                     help='for a day no measured rung can answer, price '
                          'it at what the plan\u2019s Offer_Detail says is '
