@@ -341,6 +341,8 @@ def split_entry(entry: str, shared: dict):
             over['pooled'] = True
         elif key in ('vote', 'vote-asp'):
             over['pooled'] = False
+        elif key in ('keepgifts', 'keep-gifts', 'gifts'):
+            over['gifts_in'] = True
         elif key == 'blind':
             over['blind'] = val.strip() or 'sku'
         elif key == 'words':
@@ -365,7 +367,7 @@ def split_entry(entry: str, shared: dict):
                              '(keep, scope, drop-launch, clean, grace, '
                              'band, nodeals, novouch, floor, ceil, '
                              'trimin, learn, back, decay, words, '
-                             'vote, blind)')
+                             'vote, blind, gifts)')
     return name, over
 
 
@@ -521,6 +523,9 @@ def main() -> int:
     ap.add_argument('--vote-asp', dest='pooled', action='store_false',
                     help='passed to the re-price: one month one vote for '
                          'the ASP instead of pooling it over units')
+    ap.add_argument('--keep-gifts', dest='gifts_in', action='store_true',
+                    help='passed to the re-price: units given away count '
+                         'in the ordinary tallies')
     ap.add_argument('--blind', nargs='?', const='sku', default=None,
                     metavar='LEVEL',
                     help='passed to the re-price: the plan is not '
@@ -562,7 +567,7 @@ def main() -> int:
     shared = {'by_units': args.by_units, 'keep': args.keep,
               'drop_launch': args.drop_launch,
               'clean_quiet': args.clean_quiet, 'words': args.words,
-              'blind': args.blind,
+              'blind': args.blind, 'gifts_in': args.gifts_in,
               'pooled': args.pooled,
               'grace': args.grace,
               'band': __import__('reprice').band_of(args.band),

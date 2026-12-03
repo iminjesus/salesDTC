@@ -246,9 +246,18 @@ class History:
     """
 
     def __init__(self, half: float = 0.0, ref: int | None = None,
-                 pooled: bool = True, by_units: bool = True):
+                 pooled: bool = True, by_units: bool = True,
+                 gifts_in: bool = False):
         self.half = max(0.0, half or 0.0)
         self.pooled = pooled
+        # Whether a unit given away counts in the ordinary tallies.
+        # Out by default: a gift is not a price, and a month nobody
+        # knows about has no reason to carry somebody else's past
+        # giveaway. In, and the blend carries the product's **typical
+        # giveaway intensity**, which is what `--blind` assumes about
+        # everything else. The two readings disagree and the months
+        # decide.
+        self.gifts_in = gifts_in
         # True pools a group's promoted lines against its unpromoted ones;
         # False averages the members' own gaps instead, which is cleaner in
         # principle - pooling compares two different sets of products - and
@@ -360,7 +369,7 @@ class History:
         if qty <= 0:
             return
         w = self.weight(day)
-        if amt <= 0:
+        if amt <= 0 and not self.gifts_in:
             # **A unit given away is not a price.** It goes to the gift
             # tallies and nowhere else: not into the ASP, not into any
             # discount, not into the quiet rate.
@@ -1046,7 +1055,8 @@ def read_history(folder: Path, plan, canon, months: list, levels: dict,
                  clean_quiet: bool = False, drop_day=None,
                  band=None, no_deals: bool = False,
                  no_vouch=(), floor=None, ceil=None,
-                 trim_in=None, learn=None) -> History:
+                 trim_in=None, learn=None,
+                 gifts_in: bool = False) -> History:
     """Every order line of those months, priced and banded by its campaign.
 
     The DTC export is preferred where the folder has one, because it carries
@@ -1063,7 +1073,7 @@ def read_history(folder: Path, plan, canon, months: list, levels: dict,
     described by; keying one side on each would join on nothing.
     """
     h = History(half, months[-1] if months else None, pooled=pooled,
-                by_units=by_units)
+                by_units=by_units, gifts_in=gifts_in)
     # Which days the plan put money on the table for, product by product.
     # Built once; `History.add` keys its no-offer tallies on it rather than
     # on the campaign column.
@@ -2888,7 +2898,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             new_from: str = 'sheet', keep=(),
             drop_launch: bool = False,
             clean_quiet: bool = False, words: bool = False,
-            blind=None,
+            blind=None, gifts_in: bool = False,
             grace: int | None = None, band=None,
             no_deals: bool = False, no_vouch=(),
             floor=None, ceil=None, trim_in=(), learn=None) -> dict:
@@ -3023,6 +3033,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     hist = read_history(folder, plan, canon, months, levels, say=say,
                         half=decay, source=source, want_days=True,
                         pooled=pooled, by_units=by_units, skip=skip,
+                        gifts_in=gifts_in,
                         clean_quiet=clean_quiet, drop_day=drop_day,
                         band=band, no_deals=no_deals,
                         no_vouch=no_vouch, floor=floor, ceil=ceil,
@@ -4229,6 +4240,12 @@ def main() -> int:
                          'end pushed out N days - the plan stops writing '
                          'the offer before the price moves. Off by '
                          'default; N is fitted, so measure several')
+    ap.add_argument('--keep-gifts', dest='gifts_in', action='store_true',
+                    help='let units given away count in the ordinary '
+                         'tallies, so the blend carries the product\u2019s '
+                         'typical giveaway intensity. Out by default - a '
+                         'gift is not a price - but --blind assumes '
+                         'typical intensity about everything else')
     ap.add_argument('--blind', nargs='?', const='sku', default=None,
                     choices=SCOPES, metavar='LEVEL',
                     help='the promotion plan has not been written for '
@@ -4419,7 +4436,7 @@ def main() -> int:
                   new_from=args.new_from, keep=args.keep,
                   drop_launch=args.drop_launch,
                   clean_quiet=args.clean_quiet, words=args.words,
-                  blind=args.blind,
+                  blind=args.blind, gifts_in=args.gifts_in,
                   grace=args.grace,
                   band=band_of(args.band), no_deals=args.no_deals,
                   no_vouch=args.no_vouch,
