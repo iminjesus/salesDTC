@@ -2392,7 +2392,8 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
               by_units: bool = True, plan_mix=None, gscm_at=None,
               new_from: str = 'sheet', quote_first: bool = False,
               clean_quiet: bool = False, trim_in=None,
-              words: bool = False, blind=None):
+              words: bool = False, blind=None,
+              quote_new: bool = False):
     """One material's re-priced month, and how it was arrived at.
 
     The month is walked a day at a time because a campaign covers days, not
@@ -2644,6 +2645,17 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                     return 'off', d, f'{name} blended - the plan is blank'
             if own_asp:
                 return 'at', own_asp, 'its ASP - the plan is blank'
+            # Nothing of its own and no group either: a launch. The
+            # blend has nothing to blend, and the plan quotes a price
+            # for exactly this case - it is the one thing known in
+            # advance about a product with no past. Behind a flag
+            # because it is the one place `--blind` reads the month's
+            # own plan, which is the thing `--blind` exists not to do.
+            if quote_new and day is not None:
+                q = quoted(day)
+                if q:
+                    return 'at', q, "the plan\u2019s quoted price - "\
+                                    'nothing else knows this product'
             return None, None, None
 
         # A day the plan gives this product away. Not an offer like the
@@ -2899,6 +2911,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             drop_launch: bool = False,
             clean_quiet: bool = False, words: bool = False,
             blind='range', gifts_in: bool = True,
+            quote_new: bool = False,
             grace: int | None = None, band=None,
             no_deals: bool = False, no_vouch=(),
             floor=None, ceil=None, trim_in=(), learn=None) -> dict:
@@ -3180,6 +3193,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                 plan_mix=plan_mix,
                 new_from=new_from, quote_first=model == 'quote',
                 clean_quiet=clean_quiet, words=words, blind=blind,
+                quote_new=quote_new,
                 trim_in=in_trim,
                 gscm_at=lambda c: (planned['items'].get(c)
                                    or planned['items'].get(PM.code_norm(c))
@@ -4261,6 +4275,14 @@ def main() -> int:
                          'and it still works when the plan for that '
                          'month has not been written. --no-blind walks '
                          'the plan-aware ladder instead')
+    ap.add_argument('--quote-new', dest='quote_new',
+                    action='store_true',
+                    help='under --blind, a product with no record and no '
+                         'group to borrow from takes the plan\u2019s '
+                         'quoted price rather than the sheet\u2019s. It '
+                         'is a launch, the blend has nothing to blend, '
+                         'and the quote is the one thing known about it '
+                         'in advance')
     ap.add_argument('--no-blind', dest='blind', action='store_const',
                     const=None,
                     help='walk the plan-aware ladder: campaigns, offer '
@@ -4448,6 +4470,7 @@ def main() -> int:
                   drop_launch=args.drop_launch,
                   clean_quiet=args.clean_quiet, words=args.words,
                   blind=args.blind, gifts_in=args.gifts_in,
+                  quote_new=args.quote_new,
                   grace=args.grace,
                   band=band_of(args.band), no_deals=args.no_deals,
                   no_vouch=args.no_vouch,

@@ -345,6 +345,8 @@ def split_entry(entry: str, shared: dict):
             over['gifts_in'] = True
         elif key in ('dropgifts', 'drop-gifts', 'nogifts'):
             over['gifts_in'] = False
+        elif key in ('quotenew', 'quote-new'):
+            over['quote_new'] = True
         elif key in ('noblind', 'no-blind', 'plan'):
             over['blind'] = None
         elif key == 'blind':
@@ -371,7 +373,8 @@ def split_entry(entry: str, shared: dict):
                              '(keep, scope, drop-launch, clean, grace, '
                              'band, nodeals, novouch, floor, ceil, '
                              'trimin, learn, back, decay, words, '
-                             'vote, blind, gifts, nogifts, noblind)')
+                             'vote, blind, gifts, nogifts, noblind, '
+                             'quotenew)')
     return name, over
 
 
@@ -535,6 +538,11 @@ def main() -> int:
                     metavar='LEVEL',
                     help='passed to the re-price: price at the blended '
                          'rate of LEVEL (default range)')
+    ap.add_argument('--quote-new', dest='quote_new',
+                    action='store_true',
+                    help='passed to the re-price: a launch with no group '
+                         'to borrow from takes the plan\u2019s quoted '
+                         'price')
     ap.add_argument('--no-blind', dest='blind', action='store_const',
                     const=None,
                     help='passed to the re-price: walk the plan-aware '
@@ -576,6 +584,7 @@ def main() -> int:
               'drop_launch': args.drop_launch,
               'clean_quiet': args.clean_quiet, 'words': args.words,
               'blind': args.blind, 'gifts_in': args.gifts_in,
+              'quote_new': args.quote_new,
               'pooled': args.pooled,
               'grace': args.grace,
               'band': __import__('reprice').band_of(args.band),
