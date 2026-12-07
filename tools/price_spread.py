@@ -495,9 +495,13 @@ def main() -> int:
                          'carry its own settings after a +, so two ways of '
                          'running one model sit side by side: '
                          '--compare rrp rrp+keep=MX')
-    ap.add_argument('--scope', default=None, metavar='LEVEL',
+    ap.add_argument('--scope', default='div1', metavar='LEVEL',
                     help='passed to the re-price: how far a promotion\u2019s '
-                         'discount may be borrowed from')
+                         'discount may be borrowed from. `div1` like the '
+                         'other two tools - this defaulted to nothing, '
+                         'which took reprice\u2019s own `range` and capped '
+                         'the ladder, so every comparison before this '
+                         'measured a model no entry point actually ran')
     ap.add_argument('--drop-launch-months', dest='drop_launch',
                     action='store_true',
                     help='passed to the re-price: drop a window month that '

@@ -2914,7 +2914,7 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
 
 
 def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
-            scope: str = 'range', decay: float = 0.0, also=None,
+            scope: str = 'div1', decay: float = 0.0, also=None,
             source: str = 'auto', new_cap: float = 0.0,
             no_mix: bool = False, flat_days: bool = False,
             by_units: bool = True, model: str = 'simple',
@@ -4450,7 +4450,11 @@ def main() -> int:
                     action='store_false',
                     help='do not read prod_group - a product with no range '
                          'of its own falls straight to its division, as it '
-                         'did before the material group was a level')
+                         'did before the material group was a level. The '
+                         'rung is on: it reached 19 of 663 products on '
+                         'September and changed none of them, because '
+                         'September had no launches - it is there for the '
+                         'months that do')
     ap.add_argument('--campaigns', nargs='?', const='div3', default='',
                     choices=('range', 'mgroup', 'div3', 'div1'),
                     help='what each named campaign sold at, and how much of '

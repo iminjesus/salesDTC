@@ -2280,6 +2280,33 @@ own list price times what televisions and phones came off theirs.
 Which rung a given miss sat on is in `docs/spread_<month>.csv` under
 `Borrowed from`.
 
+#### `price_spread` was capping the ladder at `range`
+
+`reprice.py` and `new_price.py` both default `--scope` to `div1`.
+`price_spread.py` defaulted it to **nothing**, which fell through to
+`reprice()`'s own signature default of `range` - so `deep` came out 1, the
+borrowing ladder was sliced to its first rung, and **Div 3 and Div 1 were
+unreachable in every `--compare` ever run**. The run said so in its own log
+every time, and nobody read the line:
+
+```
+  then its group's as far as range.
+```
+
+Opening it is worth something. September:
+
+```
+                  all sd      MX sd
+  range (as run)     127        124
+  div1               124        118
+```
+
+All three tools say `div1` now. **Every `price_spread` number recorded
+before this was measured range-capped**, including the comparisons that
+chose `blind=range`, `floor 30`, gifts-in and pooled. `--scope range`
+reproduces them exactly, and those four choices are worth re-running at
+`div1` before they are trusted again.
+
 #### The material group - the one level a product has before it is sold
 
 A **range is read off sales lines**, so a product that has never sold has no
@@ -2323,23 +2350,50 @@ Three things change, and nothing else does:
 `--keep` and `--trim-in` can also name a material group now, like any other
 level name.
 
-**`--no-mgroup`** does not read the file at all, so a product with no range
-falls straight to its division as it did before. That is the like-for-like
-comparison:
+#### Measured on September, October and November: it changes nothing there
+
+And it stays on. `--no-mgroup` turns it off.
 
 ```
-py tools\price_spread.py --month 2611 --by div1 --compare rrp rrp+nomgroup
-py tools\price_spread.py --month 2610 --by div1 --compare rrp rrp+nomgroup
+py tools\price_spread.py --month 2609 --by div1 \
+   --compare rrp+scope=div1 rrp+scope=div1+nomgroup
 ```
 
-The left column is the material group in the ladder, the right column is
-without it. Everything else - `blind=range`, `floor 30`, gifts in, pooled -
-is held the same across both, so the only difference between the two numbers
-is the rung.
+September, with the ladder fully open so the rung could be reached at all:
 
-> Unmeasured. The rung is built and the loader is tested against a synthetic
-> file; what it is worth on October and November is the run above, which only
-> the machine holding the raw data can do.
+```
+  div1      units    GSCM sd   with mgroup   without
+  VD        3,572        141           120       120
+  MX       13,129         78           118       118
+  DA        1,746        243           158       158
+  all      18,447        120           124       124
+```
+
+Bit for bit identical. October and November moved a hair, the wrong way.
+
+The file is not the problem - it loads cleanly and covers nearly all of it:
+
+```
+  material groups: prod_group.csv, 3,684 product(s) in 163 group(s)
+  material group: 661 of 663 priced material(s) have one, and 19 of those
+                  have no range of their own - that is how many the rung
+                  can reach
+```
+
+**19 of 663 - and all three months have `new` at 0.** The rung sits below
+the range, so it is only ever asked about a product that has never sold,
+and these three months had no launches to speak of. The measurement says
+what it can: *on a month with no new products, a level for new products is
+free.* It does not say the level is worthless, because it was never asked.
+
+It is on because **Div 3 alone is too vague to price a launch from.**
+`MOBILE PHONE` is every phone from the cheapest A-series to the Fold, and
+the launch that matters most is exactly the one that rung answers worst.
+The material group is the one thing a product has before it has ever been
+sold, and it is far narrower than a division. The months where it earns
+that are the months with a launch in them, and the comparison above has
+none - so re-run it on a month that does before concluding anything.
+
 
 That rung is a likely source of **scatter inside a category that the plan had
 priced tightly**. The symptom is a deviation that gets *worse* where the GSCM
