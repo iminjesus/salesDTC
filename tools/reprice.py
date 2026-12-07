@@ -3001,10 +3001,12 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     # it came from.
     gp = pick_file(folder, *MGROUP_STEMS) if use_mgroup else None
     mg_read = False
+    mg_file: set = set()      # every code prod_group knows, matched or not
     if gp is not None:
         raw = master(gp, PRODUCT_KEYS, MGROUP_COLS, say=lambda *a: None)
         groups, hit = set(), 0
         for code, row in raw.items():
+            mg_file.add(PM.code_norm(code))
             g = (row.get('mgroup') or '').strip()
             if not g:
                 continue
@@ -3284,6 +3286,37 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
         if n_none:
             say(f'  {n_none:,} material(s) have no group of any kind - '
                 'no range, no material group, no division')
+
+        # `prod_group` membership and having a range are two different
+        # questions off two different sources - a net-value report over
+        # Jan-Nov, and the DTC sales lines inside the window - so a code
+        # can easily be missing from one and known to the other. Which is
+        # which decides whether a product the sheet calls new is actually
+        # new to the model, and guessing at it from one number has been
+        # wrong twice. The four counts say it outright.
+        if mg_file:
+            cell = collections.Counter()
+            no_range_new = []
+            for code in planned['items']:
+                k = PM.code_norm(code)
+                lv = levels.get(k) or {}
+                has_r = bool((lv.get('range') or '').strip())
+                known = k in mg_file
+                cell[(has_r, known)] += 1
+                if not has_r and not known:
+                    no_range_new.append(code)
+            say(f'\n  the {tot:,} priced material(s), by what each source '
+                f'knows ({gp.name} holds {len(mg_file):,} code(s)):')
+            for has_r in (True, False):
+                for known in (True, False):
+                    a = 'has a range' if has_r else 'no range'
+                    b = 'in prod_group' if known else 'NOT in prod_group'
+                    say(f'    {a:<12}  {b:<18}  {cell[(has_r, known)]:>6,}')
+            if no_range_new:
+                say('    the last row is what the material group rung is '
+                    'for; first few: '
+                    + ', '.join(no_range_new[:8])
+                    + (' ...' if len(no_range_new) > 8 else ''))
 
     hold = {str(n).strip().upper() for n in keep if str(n).strip()}
     is_held = held_by(levels, keep, planned)
