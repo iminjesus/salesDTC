@@ -72,6 +72,13 @@ MIN_MONTHS = 3
 # whole division, and the only way to see which is to keep the terms apart
 # instead of summing them into a price and guessing afterwards.
 BREAKDOWN: list = []
+# Which rung of the borrowing ladder answered, per product, in days -
+# `disc` is asked once a day and a product can take different rungs
+# across a month. Without this a comparison that comes back identical
+# cannot be read: a rung that was never asked and a rung that was asked
+# and agreed with the one below it produce the same table, and they are
+# not the same thing.
+RUNG: dict = {}
 # How many product-days a campaign needs before its pull on volume is read.
 # A campaign seen on two days is an anecdote about two days.
 MIN_DAYS = 3
@@ -2648,17 +2655,21 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
             # steadier than it is. Which wins is a measurement, so the
             # level is a setting.
             at = SCOPES.index(blind) if blind in SCOPES else 0
+            took = RUNG.setdefault(k, collections.Counter())
             if at == 0:
                 d = hist.own(k)
                 if d is not None:
+                    took['its own record'] += 1
                     return 'off', d, 'its blended rate - the plan is blank'
             for sc, name in ladder[max(0, at - 1):deep]:
                 if sc[1] is None:
                     continue
                 d = hist.lent(sc, ANY, by_units)
                 if d is not None:
+                    took[sc[0]] += 1
                     return 'off', d, f'{name} blended - the plan is blank'
             if own_asp:
+                took['its own ASP'] += 1
                 return 'at', own_asp, 'its ASP - the plan is blank'
             # Nothing of its own and no group either: a launch. The
             # blend has nothing to blend, and the plan quotes a price
@@ -2669,6 +2680,7 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
             if quote_new and day is not None:
                 q = quoted(day)
                 if q:
+                    took['the plan\u2019s quote'] += 1
                     return 'at', q, "the plan\u2019s quoted price - "\
                                     'nothing else knows this product'
             return None, None, None
@@ -2941,6 +2953,13 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     for.
     """
     import plan_price as PP
+
+    # `price_spread --compare` runs this several times in one process, and
+    # both of these are module-level. Left standing, one model's rungs are
+    # counted against the next one's and a code the second model does not
+    # price keeps the first one's breakdown.
+    RUNG.clear()
+    BREAKDOWN.clear()
 
     say('reading the plan to re-price:')
     # Whichever sheet carries this month. The folder holds one a month now,
@@ -3373,6 +3392,23 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                            if len(got) > 12 else ''))
     say(f'\nre-priced {len(out):,} material(s): '
         + ', '.join(f'{n:,} {k}' for k, n in how.most_common()))
+
+    if blind and RUNG:
+        # Products, not days: a product counts once for every rung it took
+        # at least one day of the month on, so the column sums to more than
+        # the book where a month changed its mind partway through.
+        NAMED = {'sku': 'its own record', 'range': 'its range',
+                 'mgroup': 'its material group', 'div3': 'its Div 3',
+                 'div1': 'its Div 1', 'all': 'the whole book'}
+        tally = collections.Counter()
+        for code, c in RUNG.items():
+            for lvl in c:
+                tally[NAMED.get(lvl, lvl)] += 1
+        wide = max(len(x) for x in tally)
+        say('\n  which rung answered, in products (a product can take '
+            'more than one across a month):')
+        for name, cnt in tally.most_common():
+            say(f'    {name:<{wide}}  {cnt:>6,}')
     if model == 'simple':
         say('  asp  = its own ASP, then nudged by what its promotion, '
             'B2B share and unplanned deals do differently this '
