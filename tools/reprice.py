@@ -79,6 +79,14 @@ BREAKDOWN: list = []
 # and agreed with the one below it produce the same table, and they are
 # not the same thing.
 RUNG: dict = {}
+# What each rung is called where a person reads it - in the reason on the
+# row, in `Borrowed from` in the spread CSV, and in the tally at the end.
+# The group's own name is not enough on its own: a range and a material
+# group both read as `<some name> blended`, and telling them apart is the
+# whole point of having both.
+RUNG_NAME = {'sku': 'its own record', 'range': 'its range',
+             'mgroup': 'its material group', 'div3': 'its Div 3',
+             'div1': 'its Div 1', 'all': 'the whole book'}
 # How many product-days a campaign needs before its pull on volume is read.
 # A campaign seen on two days is an anecdote about two days.
 MIN_DAYS = 3
@@ -2667,7 +2675,9 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                 d = hist.lent(sc, ANY, by_units)
                 if d is not None:
                     took[sc[0]] += 1
-                    return 'off', d, f'{name} blended - the plan is blank'
+                    at_ = RUNG_NAME.get(sc[0], sc[0])
+                    return 'off', d, (f'{at_} ({name}) blended - '
+                                      'the plan is blank')
             if own_asp:
                 took['its own ASP'] += 1
                 return 'at', own_asp, 'its ASP - the plan is blank'
@@ -3287,6 +3297,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             out[code] = {
                 'gscm': it['aud'], 'price': round(it['aud'], 2),
                 'how': 'kept', 'rrp': None, 'promo_days': 0.0,
+                'rung': '',
                 'qty': it['qty'], 'chain': it['chain'], 'near': '',
                 'why': '--keep: the sheet prices this group better',
             }
@@ -3326,11 +3337,18 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                 if 'nearest ' in w:
                     near = w.split('nearest ')[-1].split(' ')[0].rstrip(';)')
                     break
+        # Which rung of the ladder answered, as a field rather than
+        # something to be read back out of the prose. `Borrowed from` in
+        # the spread CSV used to be scraped off the end of the reason,
+        # which worked only while every reason ended in a bracket.
+        took = RUNG.get(PM.code_norm(code))
         out[code] = {
             'gscm': it['aud'], 'price': round(price, 2), 'how': kind,
             'rrp': rrp, 'promo_days': round(promo, 3), 'qty': it['qty'],
             'near': near, 'why': '; '.join(where),
             'chain': it['chain'],
+            'rung': '+'.join(RUNG_NAME.get(x, x)
+                             for x, _ in took.most_common()) if took else '',
         }
     # What the month actually went out at, where the month has happened
     # enough to say. Off by default: it is another read of the order export
@@ -3397,13 +3415,10 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
         # Products, not days: a product counts once for every rung it took
         # at least one day of the month on, so the column sums to more than
         # the book where a month changed its mind partway through.
-        NAMED = {'sku': 'its own record', 'range': 'its range',
-                 'mgroup': 'its material group', 'div3': 'its Div 3',
-                 'div1': 'its Div 1', 'all': 'the whole book'}
         tally = collections.Counter()
         for code, c in RUNG.items():
             for lvl in c:
-                tally[NAMED.get(lvl, lvl)] += 1
+                tally[RUNG_NAME.get(lvl, lvl)] += 1
         wide = max(len(x) for x in tally)
         say('\n  which rung answered, in products (a product can take '
             'more than one across a month):')

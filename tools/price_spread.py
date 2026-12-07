@@ -268,8 +268,9 @@ def analyse(folder: Path, ym: int, back: int, plan_stems,
             # Which rung of the fallback ladder priced it. A category whose
             # error is concentrated on one rung is a fixable category.
             'how': got_rp.get('how', ''),
-            'from': (got_rp.get('why') or '').split(' (')[-1].rstrip(')')
-                    if got_rp.get('why') else '',
+            'from': got_rp.get('rung')
+                    or ((got_rp.get('why') or '').split(' (')[-1].rstrip(')')
+                        if got_rp.get('why') else ''),
             **{n: chain[n] or '(blank)' for n in LEVELS},
         })
     if no_plan:
