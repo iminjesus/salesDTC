@@ -2236,12 +2236,12 @@ deviation 288 to 225 - and made two parts of it worse, in two different ways.
 One of them has since been answered and is now the default; the other is a
 flag that stays off until there is a measurement for it.
 
-### `--scope {sku,range,div3,div1,all}` - borrowing from a group
+### `--scope {sku,range,mgroup,div3,div1,all}` - borrowing from a group
 
-**Default `div1`: the model family, then Div 3, then Div 1 - never the whole
-book.** The family is one phone's colours and capacities, named by the DTC
-export's own `Product Range`, and it is tried first. `sku` refuses to borrow
-at all; `all` lets the book answer.
+**Default `div1`: the model family, then the material group, then Div 3,
+then Div 1 - never the whole book.** The family is one phone's colours and
+capacities, named by the DTC export's own `Product Range`, and it is tried
+first. `sku` refuses to borrow at all; `all` lets the book answer.
 
 > This flag's help said `div1` and the code did `range`, so only the family
 > was ever asked and a product whose family could not answer dropped straight
@@ -2279,6 +2279,67 @@ own list price times what televisions and phones came off theirs.
 
 Which rung a given miss sat on is in `docs/spread_<month>.csv` under
 `Borrowed from`.
+
+#### The material group - the one level a product has before it is sold
+
+A **range is read off sales lines**, so a product that has never sold has no
+range: a launch arrives with its family rung empty and falls straight through
+to Div 3. That was the whole of the new-product path, and Div 3 is a very
+coarse thing to price a launch from - `MOBILE PHONE` is every phone from the
+cheapest A-series to the Fold.
+
+`rawdata/prod_group.csv` fills that gap. It is one row a product number
+carrying the material group it sits in, read separately from the product
+master because the master does not know every code the plan prices. The
+group rides in the same `levels` dict as Div 3 and Div 1, so every reader
+gets it without knowing where it came from, and it sits **between the range
+and Div 3**:
+
+```
+sku -> range -> mgroup -> div3 -> div1 -> all
+```
+
+The columns are matched by name, so the file can call them what it likes:
+the product number under any of `Material`, `SKU`, `Product Number`, `Model`,
+and the group under `Material Group`, `Mat Group`, `Product Group`,
+`Prod Group` or `Group`. The run prints what it read:
+
+```
+  material groups: prod_group.csv, 1,284 product(s) in 96 group(s)
+```
+
+and says so loudly, with the file's actual column names, if it recognised
+neither column - a group level that silently loads nothing is the same
+failure `--keep MX` had.
+
+Three things change, and nothing else does:
+
+| | before | now |
+|---|---|---|
+| a product **with** its own range | range answers | unchanged - the range is still tried first |
+| a **new** product, or one whose family cannot answer | Div 3 | its material group, then Div 3 |
+| the nearest-neighbour search (`nearest`) | same range, else same Div 3 | same range, else same material group, else same Div 3 |
+
+`--keep` and `--trim-in` can also name a material group now, like any other
+level name.
+
+**`--no-mgroup`** does not read the file at all, so a product with no range
+falls straight to its division as it did before. That is the like-for-like
+comparison:
+
+```
+py tools\price_spread.py --month 2611 --by div1 --compare rrp rrp+nomgroup
+py tools\price_spread.py --month 2610 --by div1 --compare rrp rrp+nomgroup
+```
+
+The left column is the material group in the ladder, the right column is
+without it. Everything else - `blind=range`, `floor 30`, gifts in, pooled -
+is held the same across both, so the only difference between the two numbers
+is the rung.
+
+> Unmeasured. The rung is built and the loader is tested against a synthetic
+> file; what it is worth on October and November is the run above, which only
+> the machine holding the raw data can do.
 
 That rung is a likely source of **scatter inside a category that the plan had
 priced tightly**. The symptom is a deviation that gets *worse* where the GSCM

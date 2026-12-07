@@ -82,6 +82,19 @@ MIN_SKUS = 3
 PROD_COLS = {'div3': ('Div 3', 'Div3', 'Category', 'Prod_group'),
              'div1': ('Div 1', 'Div1', 'Division 1', 'Division'),
              'biz': ('Biz', 'Business', 'Business Unit')}
+# `prod_group` in the raw folder: one row per product number, carrying the
+# material group it sits in. It is a separate file from the product master
+# because the master does not know every code - and a material group is the
+# one level a product has before it has ever been sold. A new SKU has no
+# `range` (a range is read off sales lines, and there are none) and the next
+# level up was the division, which is far too coarse to price a launch from.
+# This sits in between.
+MGROUP_COLS = {'mgroup': ('Material Group', 'Mat Group', 'MatGroup',
+                          'Material_Group', 'Mat_Group', 'Material grp',
+                          'Product Group', 'Prod Group', 'Prod_group',
+                          'Group', 'MG')}
+# The names the file itself may go under.
+MGROUP_STEMS = ('prod_group', 'product_group', 'material_group', 'mat_group')
 NO_CAMP = ''                     # the key for a day with no campaign on it
 ANY = '\x00any'                  # the tally that ignores which campaign it was
 
@@ -92,7 +105,7 @@ ANY = '\x00any'                  # the tally that ignores which campaign it was
 # refused the product falls through to its own ASP, and failing that keeps the
 # price the sheet already had - both of which say less, and neither of which
 # invents a number.
-SCOPES = ('sku', 'range', 'div3', 'div1', 'all')
+SCOPES = ('sku', 'range', 'mgroup', 'div3', 'div1', 'all')
 # `div1` is the default: a product may borrow from its own history, its
 # product group, or its division, and not from the book entire. That last
 # rung was measurably doing harm - a category the GSCM sheet had priced
@@ -729,7 +742,7 @@ class History:
         it.
         """
         out = [('sku', code)]
-        for n in ('range', 'div3', 'div1'):
+        for n in ('range', 'mgroup', 'div3', 'div1'):
             if level.get(n):
                 out.append((n, level[n]))
         out.append(('all', ''))
@@ -1367,7 +1380,7 @@ def read_history(folder: Path, plan, canon, months: list, levels: dict,
     return h
 
 
-HOLD_AT = ('biz', 'div1', 'div2', 'div3', 'range')
+HOLD_AT = ('biz', 'div1', 'div2', 'div3', 'mgroup', 'range')
 
 
 VOUCH_SPLIT = re.compile(r'[,;|/]+')
@@ -1747,7 +1760,8 @@ def nearest(k, lv, rrp, hist, levels, rrp_at):
         if other == k or hist.sold(other) < MIN_UNITS:
             continue
         olv = levels.get(other, {})
-        for n, tier in (('range', 3), ('div3', 2), ('div1', 1)):
+        for n, tier in (('range', 4), ('mgroup', 3),
+                        ('div3', 2), ('div1', 1)):
             mine, theirs = lv.get(n), olv.get(n)
             if mine and theirs and mine == theirs:
                 break
@@ -2599,6 +2613,7 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
         its deepest.
         """
         ladder = ((('range', lv.get('range')), lv.get('range')),
+                  (('mgroup', lv.get('mgroup')), lv.get('mgroup')),
                   (('div3', lv.get('div3')), lv.get('div3')),
                   (('div1', lv.get('div1')), lv.get('div1')),
                   (('all', ''), 'the whole book'))
@@ -2914,7 +2929,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             quote_new: bool = False,
             grace: int | None = None, band=None,
             no_deals: bool = False, no_vouch=(),
-            floor=None, ceil=None, trim_in=(), learn=None) -> dict:
+            floor=None, ceil=None, trim_in=(), learn=None,
+            use_mgroup: bool = True) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -2950,6 +2966,31 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
         raw = master(pp, PRODUCT_KEYS, PROD_COLS, say=lambda *a: None)
         levels = {PM.code_norm(k): v for k, v in raw.items()}
         say(f'  product master: {pp.name}, {len(levels):,} product(s)')
+
+    # The material group rides in `levels` alongside the master's own
+    # columns, so every reader of `levels` gets it without knowing where
+    # it came from.
+    gp = pick_file(folder, *MGROUP_STEMS) if use_mgroup else None
+    if gp is not None:
+        raw = master(gp, PRODUCT_KEYS, MGROUP_COLS, say=lambda *a: None)
+        groups, hit = set(), 0
+        for code, row in raw.items():
+            g = (row.get('mgroup') or '').strip()
+            if not g:
+                continue
+            levels.setdefault(PM.code_norm(code), {})['mgroup'] = g
+            groups.add(g.upper())
+            hit += 1
+        if hit:
+            say(f'  material groups: {gp.name}, {hit:,} product(s) in '
+                f'{len(groups):,} group(s)')
+        else:
+            try:
+                head = [h.strip() for h in read_any(gp)[0][0]]
+            except Exception:
+                head = []
+            say(f'  ! {gp.name} has no product code and material group I '
+                f'recognise - columns are: {", ".join(head) or "unreadable"}')
 
     # A clearance is a shelf being emptied, not a sale being run, and a
     # window that averages one in carries a run-out forward into a month
@@ -4372,8 +4413,13 @@ def main() -> int:
                     help='leave a product\u2019s past clearances, secret '
                          'sales and EOFY in the window even where the '
                          'month being priced is running none - as before')
+    ap.add_argument('--no-mgroup', dest='use_mgroup',
+                    action='store_false',
+                    help='do not read prod_group - a product with no range '
+                         'of its own falls straight to its division, as it '
+                         'did before the material group was a level')
     ap.add_argument('--campaigns', nargs='?', const='div3', default='',
-                    choices=('range', 'div3', 'div1'),
+                    choices=('range', 'mgroup', 'div3', 'div1'),
                     help='what each named campaign sold at, and how much of '
                          'it was a product on its way out - which is how a '
                          'clearance is told from a trading promotion')
@@ -4470,6 +4516,7 @@ def main() -> int:
                   drop_launch=args.drop_launch,
                   clean_quiet=args.clean_quiet, words=args.words,
                   blind=args.blind, gifts_in=args.gifts_in,
+                  use_mgroup=args.use_mgroup,
                   quote_new=args.quote_new,
                   grace=args.grace,
                   band=band_of(args.band), no_deals=args.no_deals,

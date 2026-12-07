@@ -351,6 +351,10 @@ def split_entry(entry: str, shared: dict):
             over['blind'] = None
         elif key == 'blind':
             over['blind'] = val.strip() or 'sku'
+        elif key in ('nomgroup', 'no-mgroup'):
+            over['use_mgroup'] = False
+        elif key in ('mgroup', 'usemgroup'):
+            over['use_mgroup'] = True
         elif key == 'words':
             over['words'] = True
         elif key == 'back':
@@ -374,7 +378,7 @@ def split_entry(entry: str, shared: dict):
                              'band, nodeals, novouch, floor, ceil, '
                              'trimin, learn, back, decay, words, '
                              'vote, blind, gifts, nogifts, noblind, '
-                             'quotenew)')
+                             'quotenew, mgroup, nomgroup)')
     return name, over
 
 
@@ -468,6 +472,10 @@ def main() -> int:
     ap.add_argument('--plan', nargs='+', default=list(PM.PLAN_STEMS),
                     metavar='STEM',
                     help='the promotion plan the re-price needs')
+    ap.add_argument('--no-mgroup', dest='use_mgroup',
+                    action='store_false',
+                    help='do not read prod_group - a product with no range '
+                         'of its own falls straight to its division')
     ap.add_argument('--by', default='div2', choices=LEVELS,
                     help='the level to group at (default div2)')
     ap.add_argument('--top', type=int, default=0, metavar='N',
@@ -585,6 +593,7 @@ def main() -> int:
               'clean_quiet': args.clean_quiet, 'words': args.words,
               'blind': args.blind, 'gifts_in': args.gifts_in,
               'quote_new': args.quote_new,
+              'use_mgroup': args.use_mgroup,
               'pooled': args.pooled,
               'grace': args.grace,
               'band': __import__('reprice').band_of(args.band),
