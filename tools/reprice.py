@@ -2994,6 +2994,26 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             say(f'  ! {gp.name} has no product code and material group I '
                 f'recognise - columns are: {", ".join(head) or "unreadable"}')
 
+    # The GSCM sheet carries the material group itself now, and it wins.
+    # It is the list of what is being priced this month, so a product that
+    # is on it is covered by construction - which a separate master cannot
+    # promise for a code that is new this month and in nobody's file yet.
+    if use_mgroup:
+        got, groups = 0, set()
+        for code, it in (planned.get('items') or {}).items():
+            ch = it.get('chain') or ()
+            g = (ch[4].strip() if len(ch) > 4 else '')
+            if not g:
+                continue
+            levels.setdefault(PM.code_norm(code), {})['mgroup'] = g
+            groups.add(g.upper())
+            got += 1
+        if got:
+            mg_read = True
+            say(f'  material groups: {gf.name}, {got:,} product(s) in '
+                f'{len(groups):,} group(s) - the sheet\u2019s own column, '
+                'which overrides the group file')
+
     # A clearance is a shelf being emptied, not a sale being run, and a
     # window that averages one in carries a run-out forward into a month
     # that is not running one. So where the month being priced has no

@@ -2315,24 +2315,43 @@ to Div 3. That was the whole of the new-product path, and Div 3 is a very
 coarse thing to price a launch from - `MOBILE PHONE` is every phone from the
 cheapest A-series to the Fold.
 
-`rawdata/prod_group.csv` fills that gap. It is one row a product number
-carrying the material group it sits in, read separately from the product
-master because the master does not know every code the plan prices. The
-group rides in the same `levels` dict as Div 3 and Div 1, so every reader
-gets it without knowing where it came from, and it sits **between the range
-and Div 3**:
+Two files fill that gap, and they are read in this order:
+
+1. **`rawdata/prod_group.csv`** - one row a product number carrying the
+   material group it sits in, read separately from the product master
+   because the master does not know every code the plan prices.
+2. **the GSCM sheet's own `Material Group` column**, which **wins where it
+   has one**. The sheet is the list of what is being priced this month, so
+   a product on it is covered by construction - which a separate master
+   cannot promise for a code that is new this month and in nobody's file
+   yet. That is exactly the product this rung exists for.
+
+> On the sheet, `Product Group` is **Div 3**, and it stays Div 3. Only the
+> `Material Group` spellings name a material group. The sheet's chain grew
+> a fifth link rather than having one inserted, because `chain` is zipped
+> against `(biz, div1, div2, div3)` and sliced `[:3]` elsewhere and both
+> stay right only while the first four keep their places. A sheet without
+> the column reads exactly as before.
+
+The group rides in the same `levels` dict as Div 3 and Div 1, so every
+reader gets it without knowing where it came from, and it sits **between
+the range and Div 3**:
 
 ```
 sku -> range -> mgroup -> div3 -> div1 -> all
 ```
 
-The columns are matched by name, so the file can call them what it likes:
-the product number under any of `Material`, `SKU`, `Product Number`, `Model`,
-and the group under `Material Group`, `Mat Group`, `Product Group`,
-`Prod Group` or `Group`. The run prints what it read:
+The columns are matched by name, so the files can call them what they
+like: the product number under any of `Item`, `Material`, `SKU`,
+`Product Number`, `Model`, and the group under `Material Group`,
+`Mat Group`, `MatGroup` or `Material Grp` (and, in `prod_group.csv` only,
+`Product Group` or `Group` as well). The run prints what it read, one line
+a source:
 
 ```
-  material groups: prod_group.csv, 1,284 product(s) in 96 group(s)
+  material groups: prod_group.csv, 3,684 product(s) in 163 group(s)
+  material groups: GSCM_Nov_1.csv, 663 product(s) in 118 group(s) -
+                   the sheet's own column, which overrides the group file
 ```
 
 and says so loudly, with the file's actual column names, if it recognised
@@ -2379,6 +2398,10 @@ The file is not the problem - it loads cleanly and covers nearly all of it:
                   have no range of their own - that is how many the rung
                   can reach
 ```
+
+> Measured **before** the GSCM sheet carried the column, so the only
+> source was `prod_group.csv`. Re-run it on a month whose sheet has
+> `Material Group` on it.
 
 **19 of 663 - and all three months have `new` at 0.** The rung sits below
 the range, so it is only ever asked about a product that has never sold,

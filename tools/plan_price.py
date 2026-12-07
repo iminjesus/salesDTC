@@ -51,7 +51,10 @@ B2B = 'B2B'
 CHAIN = (('Biz', ('Biz', 'Business', 'Business Unit')),
          ('Div 1', ('DIV 1', 'Div 1', 'Div1', 'Division 1')),
          ('Div 2', ('DIV 2', 'Div 2', 'Div2', 'Division 2')),
-         ('Div 3', ('Product Group', 'Prod_group', 'Product Grp', 'Category')))
+         ('Div 3', ('Product Group', 'Prod_group', 'Product Grp', 'Category')),
+         ('Material Group', ('Material Group', 'Mat Group', 'MatGroup',
+                             'Material_Group', 'Mat_Group', 'Material Grp',
+                             'Matl Group', 'Material group')))
 
 
 def columns(head: list[str], ym: int) -> dict:
