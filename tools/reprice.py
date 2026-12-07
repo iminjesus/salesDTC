@@ -2971,6 +2971,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     # columns, so every reader of `levels` gets it without knowing where
     # it came from.
     gp = pick_file(folder, *MGROUP_STEMS) if use_mgroup else None
+    mg_read = False
     if gp is not None:
         raw = master(gp, PRODUCT_KEYS, MGROUP_COLS, say=lambda *a: None)
         groups, hit = set(), 0
@@ -2982,6 +2983,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             groups.add(g.upper())
             hit += 1
         if hit:
+            mg_read = True
             say(f'  material groups: {gp.name}, {hit:,} product(s) in '
                 f'{len(groups):,} group(s)')
         else:
@@ -3203,6 +3205,37 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     # carefully has nothing left in it to find, while DA's was out by 272
     # and the model more than halved its deviation. The model earns its
     # place where the sheet is stale and not where it is not.
+    # Whether the material group can do anything at all, said before
+    # the prices are worked out rather than inferred from them. A rung
+    # that loaded nothing and a rung nothing ever reaches produce the
+    # same table, and they are not the same problem.
+    if use_mgroup:
+        n_mg = n_only = n_none = 0
+        for code in planned['items']:
+            lv = levels.get(PM.code_norm(code)) or {}
+            mg = (lv.get('mgroup') or '').strip()
+            if mg:
+                n_mg += 1
+                if not (lv.get('range') or '').strip():
+                    n_only += 1
+            elif not any((lv.get(x) or '').strip()
+                         for x in ('range', 'div3', 'div1')):
+                n_none += 1
+        tot = len(planned['items'])
+        if not gp:
+            say(f'\n  ! no prod_group file in {folder.name} - a product '
+                'with no range of its own goes straight to its division')
+        elif not mg_read:
+            say('\n  ! the material group file read nothing usable')
+        else:
+            say(f'\n  material group: {n_mg:,} of {tot:,} priced '
+                f'material(s) have one, and {n_only:,} of those have no '
+                'range of their own - that is how many the rung can '
+                'reach')
+        if n_none:
+            say(f'  {n_none:,} material(s) have no group of any kind - '
+                'no range, no material group, no division')
+
     hold = {str(n).strip().upper() for n in keep if str(n).strip()}
     is_held = held_by(levels, keep, planned)
     held = 0
