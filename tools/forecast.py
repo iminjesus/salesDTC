@@ -42,19 +42,23 @@ def tag(ym: int) -> str:
     return f'{MON[(ym % 100) - 1]} {ym // 100 % 100:02d}'
 
 
-def one(folder: Path, ym: int, back: int, plan_stems, with_plan: bool,
+HOW = {'plan': 'priced off its own plan, campaign by campaign',
+       'rough': 'priced off the plan on the days it says something, '
+                'blended on the rest',
+       'blind': 'priced blind, the plan is not asked'}
+
+
+def one(folder: Path, ym: int, back: int, plan_stems, mode: str,
         history_to: int | None, say, **kw) -> dict | None:
     """One month, or None where the sheet does not price it."""
     full = (2000 + ym // 100) * 100 + ym % 100
-    say(f'\n{"=" * 70}\n{tag(ym)}  -  '
-        + ('priced off its own plan, campaign by campaign'
-           if with_plan else 'priced blind, the plan is not asked')
-        + f'\n{"=" * 70}')
-    blind = None if with_plan else kw.pop('blind', 'range')
+    say(f'\n{"=" * 70}\n{tag(ym)}  -  {HOW[mode]}\n{"=" * 70}')
     kw.pop('blind', None)
     try:
         return RP.reprice(folder, full, back, plan_stems, say=say,
-                          history_to=history_to, blind=blind, **kw)
+                          history_to=history_to,
+                          blind=(None if mode == 'plan' else 'range'),
+                          plan_days=(mode == 'rough'), **kw)
     except SystemExit as e:
         # A month the sheet has no column for is a month not to price, not
         # a run to lose - the later months are still worth having.
@@ -74,7 +78,12 @@ def main(argv=None) -> int:
     ap.add_argument('--with-plan', nargs='*', type=int, default=(),
                     metavar='YYMM',
                     help='the months whose promotion plan is detailed '
-                         'enough to price off. The rest are priced blind')
+                         'enough to price every day off')
+    ap.add_argument('--rough-plan', nargs='*', default=(), metavar='YYMM',
+                    help='the months whose plan has real rules in it but '
+                         'no detail: the days it names are priced off it '
+                         'and the rest take the blended rate. `all` means '
+                         'every month not in --with-plan')
     ap.add_argument('--back', type=int, default=6, metavar='N')
     ap.add_argument('--plan', nargs='+', default=list(PM.PLAN_STEMS),
                     metavar='STEM')
@@ -97,11 +106,24 @@ def main(argv=None) -> int:
     hto = ((2000 + args.history_to // 100) * 100 + args.history_to % 100
            if args.history_to else None)
     with_plan = set(args.with_plan or ())
+    rough = {str(x).strip().lower() for x in (args.rough_plan or ())}
+    all_rough = 'all' in rough
+    rough = {int(x) for x in rough if x != 'all'}
+    clash = with_plan & rough
+    if clash:
+        print('a month cannot be both --with-plan and --rough-plan: '
+              + ', '.join(tag(m) for m in sorted(clash)))
+        return 1
+
+    def mode_of(ym):
+        if ym in with_plan:
+            return 'plan'
+        return 'rough' if (ym in rough or all_rough) else 'blind'
     kept: dict[int, dict] = {}
     say = (lambda *a: None) if args.quiet else print
 
     for ym in args.months:
-        got = one(folder, ym, args.back, args.plan, ym in with_plan, hto,
+        got = one(folder, ym, args.back, args.plan, mode_of(ym), hto,
                   say,
                   floor=(args.floor / 100.0 if args.floor else None),
                   ceil=(args.ceil / 100.0 if args.ceil else None),
@@ -154,8 +176,7 @@ def main(argv=None) -> int:
         was = sum(v['gscm'] * max(v['qty'], 0.0) for v in out.values())
         d = (val / was - 1) * 100 if was else 0.0
         print(f'  {tag(ym):<{wide}}  {len(out):>9,}  {val:>13,.0f}  '
-              f'{d:>+11.1f}%  '
-              + ('plan' if ym in with_plan else 'blind'))
+              f'{d:>+11.1f}%  ' + mode_of(ym))
         how = collections.Counter(v['how'] for v in out.values())
         rung = collections.Counter()
         for v in out.values():

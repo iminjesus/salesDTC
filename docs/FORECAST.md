@@ -83,3 +83,48 @@ general level, which is worth knowing before the prices are used.
 
 `docs/forecast*.csv` is gitignored. It is per-material pricing and does
 not go in the repository.
+
+## `--rough-plan` - a plan with rules in it but no detail
+
+2027's plans are the awkward middle. There *are* rules, so throwing the
+plan away loses something real; there is no day-by-day detail, so reading
+the plan's silence as "no promotion on" prices a promoted month as a quiet
+one - the original failure this whole model began with.
+
+`--rough-plan` is the middle: **the plan is read on the days it says
+something and nowhere else.**
+
+| the day | priced at |
+|---|---|
+| the plan names a campaign on it, and the window has run that campaign | what the product came off list under it, then its group's |
+| the plan names a campaign nothing has ever run | the blended rate |
+| the plan puts money on it with no campaign name | its offer-day rate |
+| the plan says nothing | the blended rate |
+
+So a rule that is real is applied, and a gap is a gap rather than a claim.
+The two quiet-day rungs - the no-offer rate and the ordinary six-month ASP
+- are skipped under this mode: both are the price of a day nothing was
+running, and a day only reaches them here because the plan named something
+on it.
+
+`--rough-plan all` means every month not in `--with-plan`:
+
+```
+py tools\forecast.py --months 2612 2701 2702 2703 2704 2705 2706 ^
+   --history-to 2611 --with-plan 2612 --rough-plan all ^
+   --out docs\forecast.csv
+```
+
+A month in both lists is refused rather than silently resolved.
+
+### Three modes, and how to pick
+
+| | what it assumes about the plan | use when |
+|---|---|---|
+| `--with-plan` | every day is described | the plan is written out campaign by campaign |
+| `--rough-plan` | the days it describes are described; the rest are unknown | there are rules but no detail |
+| default (blind) | nothing in it is usable | no plan, or one too thin to trust |
+
+The same switch exists on `reprice` (`--plan-days`) and on
+`price_spread` (`--plan-days`, or `+plandays` on a `--compare` entry), so
+the choice can be back-tested on a month that has already happened.

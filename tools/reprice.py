@@ -2428,7 +2428,7 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
               new_from: str = 'sheet', quote_first: bool = False,
               clean_quiet: bool = False, trim_in=None,
               words: bool = False, blind=None,
-              quote_new: bool = False):
+              quote_new: bool = False, plan_days: bool = False):
     """One material's re-priced month, and how it was arrived at.
 
     The month is walked a day at a time because a campaign covers days, not
@@ -2450,7 +2450,8 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
     # wherever it sits, and the Music Studio that needs it is VD while
     # the trim's evidence is MX's. A correctness fix and a tuning knob
     # should not share a scope.
-    in_scope = clean_quiet and (trim_in is None or trim_in(code))
+    in_scope = ((clean_quiet or plan_days)
+                and (trim_in is None or trim_in(code)))
 
     # The plan says what share of this material's October is meant to go out
     # on the B2B account, and the history says what share went that way
@@ -2661,20 +2662,22 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
         # window happened to have, which is a guess, but it is a guess
         # about the right quantity rather than a confident answer to
         # the wrong question.
-        if blind:
-            # `--blind LEVEL` says where to start. A product's own
-            # blended rate is the most specific answer, but with the
-            # deepest promotions taken out of the window a thin product
-            # can be left with very little, and the group it sits in is
-            # steadier than it is. Which wins is a measurement, so the
-            # level is a setting.
+        def blended(why):
+            """What the product fetched across promoted and quiet days alike.
+
+            `--blind LEVEL` says where to start. A product's own blended
+            rate is the most specific answer, but with the deepest
+            promotions taken out of the window a thin product can be left
+            with very little, and the group it sits in is steadier than it
+            is. Which wins is a measurement, so the level is a setting.
+            """
             at = SCOPES.index(blind) if blind in SCOPES else 0
             took = RUNG.setdefault(k, collections.Counter())
             if at == 0:
                 d = hist.own(k)
                 if d is not None:
                     took['its own record'] += 1
-                    return 'off', d, 'its blended rate - the plan is blank'
+                    return 'off', d, f'its blended rate - {why}'
             for sc, name in ladder[max(0, at - 1):deep]:
                 if sc[1] is None:
                     continue
@@ -2682,11 +2685,10 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                 if d is not None:
                     took[sc[0]] += 1
                     at_ = RUNG_NAME.get(sc[0], sc[0])
-                    return 'off', d, (f'{at_} ({name}) blended - '
-                                      'the plan is blank')
+                    return 'off', d, f'{at_} ({name}) blended - {why}'
             if own_asp:
                 took['its own ASP'] += 1
-                return 'at', own_asp, 'its ASP - the plan is blank'
+                return 'at', own_asp, f'its ASP - {why}'
             # Nothing of its own and no group either: a launch. The
             # blend has nothing to blend, and the plan quotes a price
             # for exactly this case - it is the one thing known in
@@ -2700,6 +2702,18 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                     return 'at', q, "the plan\u2019s quoted price - "\
                                     'nothing else knows this product'
             return None, None, None
+
+        # `--plan-days`: the plan is read where it says something and
+        # nowhere else. A rough plan - a 2027 one, a few rules and no
+        # detail - is wrong in both the ways the two whole-month models
+        # are. Asking it nothing throws away rules that are real; asking
+        # it about every day reads its silence as "no promotion on", and
+        # a month with no promotion is the one thing certainly untrue.
+        # So a day the plan puts a campaign or money on is priced off the
+        # plan, and every other day takes the blended rate.
+        speaks = bool(camp) or bool(live)
+        if blind and not (plan_days and speaks):
+            return blended('the plan is blank')
 
         # A day the plan gives this product away. Not an offer like the
         # others: the unit leaves at nil, and the only question is what
@@ -2726,7 +2740,10 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
             # is a far better answer than the ordinary price: it is the
             # one thing the plan states outright.
             return 'off', 1.0, 'the plan gives it away, and nothing in the window has'
-        if in_scope:
+        if in_scope and not (plan_days and not live):
+            # Under `--plan-days` the no-offer rung is skipped: it is the
+            # price of a day nothing was running, and this day is only
+            # here because the plan named a campaign on it.
             if live is None:
                 live = offered(day) if day is not None else False
             ask, word = ((hist.onoff, 'an offer live') if live
@@ -2776,6 +2793,15 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
             w = said(day)
             if w > 0:
                 return 'off', w, 'what the plan says is on, with no record of it'
+        # A campaign the window has never run falls to the blend, not
+        # to what the product fetches in an ordinary month. Under a
+        # rough plan that case is the common one - 2027's campaign
+        # names are mostly new - and an ordinary month's price for a
+        # promotion day is the original failure this all began with.
+        if plan_days and blind:
+            got = blended('the plan names a campaign nothing has run')
+            if got[1] is not None:
+                return got
         q = quoted(day) if day is not None else None
         if quote_first and q:
             return 'at', q, "the plan’s quoted price"
@@ -2959,7 +2985,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             no_deals: bool = False, no_vouch=(),
             floor=None, ceil=None, trim_in=(), learn=None,
             use_mgroup: bool = True,
-            history_to: int | None = None) -> dict:
+            history_to: int | None = None,
+            plan_days: bool = False) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3364,6 +3391,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             price, kind, rrp, promo, where = price_for(
                 code, plan, canon, hist, levels, days, it['aud'],
                 scope=scope, rrp_at=rrp_at, new_cap=new_cap,
+                plan_days=plan_days,
                 flat_days=flat_days, by_units=by_units,
                 plan_mix=plan_mix,
                 new_from=new_from, quote_first=model == 'quote',
@@ -4486,6 +4514,15 @@ def main() -> int:
                          'is a launch, the blend has nothing to blend, '
                          'and the quote is the one thing known about it '
                          'in advance')
+    ap.add_argument('--plan-days', action='store_true',
+                    help='read the plan on the days it actually says '
+                         'something and nowhere else: a day it names a '
+                         'campaign or puts money on is priced off the '
+                         'plan, every other day takes the blended rate. '
+                         'For a rough plan - a few rules and no detail - '
+                         'which neither whole-month model handles: one '
+                         'throws the rules away, the other reads the '
+                         'plan\u2019s silence as no promotion at all')
     ap.add_argument('--no-blind', dest='blind', action='store_const',
                     const=None,
                     help='walk the plan-aware ladder: campaigns, offer '
@@ -4683,6 +4720,7 @@ def main() -> int:
                   clean_quiet=args.clean_quiet, words=args.words,
                   blind=args.blind, gifts_in=args.gifts_in,
                   use_mgroup=args.use_mgroup,
+                  plan_days=args.plan_days,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,
