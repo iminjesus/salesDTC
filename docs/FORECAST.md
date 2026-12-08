@@ -1,0 +1,85 @@
+# `tools/forecast.py` - several months at once
+
+```
+py tools\forecast.py --months 2612 2701 2702 2703 2704 2705 2706 ^
+   --history-to 2611 --with-plan 2612 --out docs\forecast.csv
+```
+
+One row a material, a block of five columns a month: price, planned qty,
+the GSCM price it replaces, how it was reached, and which rung of the
+ladder answered. A material the sheet does not plan for a given month is
+**blank** there, not nought - it is not being sold that month, and a
+nought in a price column reads as free.
+
+## `--history-to` - the window stops where the data stops
+
+`reprice` reads the `--back` months before the month being priced. That is
+right while that month is the next one and wrong for every month after it:
+pricing June 2027 off the six months before June reads five months that
+have not happened, and the model comes back confident off whatever
+fraction of one month is left.
+
+So the window is **anchored**. `--history-to 2611` prices every month -
+December and all six of 2027 - off June to November 2026, the last six
+months there is data for. The months then differ only in two things, both
+of which are genuinely known in advance:
+
+- the **list price** the GSCM sheet carries for that month, and
+- the **promotion plan** for that month, where there is one.
+
+The run says so, once a month:
+
+```
+  the window is anchored at Nov 2026 - the 6 month(s) to there, not the
+  ones before the month being priced
+```
+
+Without it, February onwards reads a window that is mostly empty, and the
+further out the month the emptier it gets. That is not a worse forecast,
+it is a different and silent one.
+
+## `--with-plan` - which months may be priced off their plan
+
+Two models, and the choice is about **what the plan is**, not which model
+measures better.
+
+| the plan for that month | model | why |
+|---|---|---|
+| written out in detail, campaign by campaign | `--with-plan` | the plan is a real description of what will be run, so the list price less what that campaign has been running at is a forecast |
+| a sketch, or blank | blind (the default) | pricing off a blank plan reads as **no promotion at all**, which is the one thing certainly wrong about any month |
+
+December 2026 is the first kind - its plan is detailed. 2027 is the
+second: the rules are rough where they exist at all. Naming December in
+`--with-plan` and leaving the rest is exactly that split.
+
+> This is not the Oct/Nov measurement being overridden. There, both models
+> had a full plan in hand and blind still won. Here the later months have
+> no plan to use, so there is nothing to choose.
+
+## New products
+
+A product in the sheet that has never sold has no `range` - a range is
+read off sales lines and there are none - so it falls to its **material
+group**, which the GSCM sheet now carries as its own column. The `rung`
+column says which products those are: `its material group`.
+
+Where even that is missing, it falls to Div 3, then Div 1, then keeps the
+sheet's own price. `kept` in the `how` column is the sheet standing.
+
+## Reading the summary
+
+```
+  month    materials    planned AUD   vs the sheet  model
+  Dec 26         858     25,559,627          +3.2%  plan
+                 750 rrp, 77 asp, 31 kept | 712 off its range, 15 off its material group
+```
+
+`vs the sheet` is the whole month's value at the planned quantities
+against what the GSCM prices would have given. A number far from nought on
+a month priced blind means the window disagrees with the sheet about the
+general level, which is worth knowing before the prices are used.
+
+## The file holds real prices
+
+`docs/forecast*.csv` is gitignored. It is per-material pricing and does
+not go in the repository.

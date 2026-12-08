@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Several months of re-priced forecast, side by side in one sheet.
+
+`reprice` answers for one month. A forecast is a run of them, and the run
+is not just a loop: the months past the next one have no history of their
+own, so they all read the **same** window - the last months there is data
+for - and differ only in the plan each is priced under and in the list
+price the sheet carries for it.
+
+Which model each month gets is the other half. A month whose promotion
+plan is written out in detail can be priced off the plan, campaign by
+campaign, because the plan is a real description of what will be run. A
+month six out cannot: the plan is a sketch or is blank, and pricing off a
+blank plan reads as "no promotion at all", which is the one thing that is
+certainly wrong. Those months are priced blind - at what the product
+fetched across promoted and quiet days alike - which asks the plan
+nothing. `--with-plan` names the months that get the first treatment.
+
+  py tools\\forecast.py --months 2612 2701 2702 2703 2704 2705 2706 \\
+     --history-to 2611 --with-plan 2612 --out docs\\forecast.csv
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import csv
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import promo_match as PM                                       # noqa: E402
+import reprice as RP                                           # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+MON = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def tag(ym: int) -> str:
+    """2701 -> `Jan 27`, the spelling a column header wants."""
+    return f'{MON[(ym % 100) - 1]} {ym // 100 % 100:02d}'
+
+
+def one(folder: Path, ym: int, back: int, plan_stems, with_plan: bool,
+        history_to: int | None, say, **kw) -> dict | None:
+    """One month, or None where the sheet does not price it."""
+    full = (2000 + ym // 100) * 100 + ym % 100
+    say(f'\n{"=" * 70}\n{tag(ym)}  -  '
+        + ('priced off its own plan, campaign by campaign'
+           if with_plan else 'priced blind, the plan is not asked')
+        + f'\n{"=" * 70}')
+    blind = None if with_plan else kw.pop('blind', 'range')
+    kw.pop('blind', None)
+    try:
+        return RP.reprice(folder, full, back, plan_stems, say=say,
+                          history_to=history_to, blind=blind, **kw)
+    except SystemExit as e:
+        # A month the sheet has no column for is a month not to price, not
+        # a run to lose - the later months are still worth having.
+        say(f'  ! {tag(ym)} skipped: {e}')
+        return None
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--months', nargs='+', type=int, required=True,
+                    metavar='YYMM', help='the months to price, in order')
+    ap.add_argument('--history-to', type=int, default=None, metavar='YYMM',
+                    help='the last month there is data for. Every month is '
+                         'priced off the --back months ending here')
+    ap.add_argument('--with-plan', nargs='*', type=int, default=(),
+                    metavar='YYMM',
+                    help='the months whose promotion plan is detailed '
+                         'enough to price off. The rest are priced blind')
+    ap.add_argument('--back', type=int, default=6, metavar='N')
+    ap.add_argument('--plan', nargs='+', default=list(PM.PLAN_STEMS),
+                    metavar='STEM')
+    ap.add_argument('--folder', default='rawdata')
+    ap.add_argument('--out', default='docs/forecast.csv', metavar='FILE')
+    ap.add_argument('--floor', type=float, default=30.0, metavar='PCT')
+    ap.add_argument('--ceil', type=float, default=0.0, metavar='PCT')
+    ap.add_argument('--no-mgroup', dest='use_mgroup', action='store_false')
+    ap.add_argument('--quiet', action='store_true',
+                    help='only the per-month summary, not each run’s log')
+    args = ap.parse_args(argv)
+
+    folder = Path(args.folder)
+    if not folder.is_absolute():
+        folder = ROOT / folder
+    if not folder.is_dir():
+        print(f'no folder {folder}')
+        return 1
+
+    hto = ((2000 + args.history_to // 100) * 100 + args.history_to % 100
+           if args.history_to else None)
+    with_plan = set(args.with_plan or ())
+    kept: dict[int, dict] = {}
+    say = (lambda *a: None) if args.quiet else print
+
+    for ym in args.months:
+        got = one(folder, ym, args.back, args.plan, ym in with_plan, hto,
+                  say,
+                  floor=(args.floor / 100.0 if args.floor else None),
+                  ceil=(args.ceil / 100.0 if args.ceil else None),
+                  use_mgroup=args.use_mgroup)
+        if got:
+            kept[ym] = got
+
+    if not kept:
+        print('\nno month could be priced - does the GSCM sheet carry them?')
+        return 1
+
+    # One row a material, a block of columns a month. A material the sheet
+    # does not plan for a given month is blank there rather than nought:
+    # it is not being sold that month, and a nought would be read as free.
+    chain: dict[str, list] = {}
+    for out in kept.values():
+        for code, v in out.items():
+            chain.setdefault(code, (v.get('chain') or []) + [''] * 4)
+
+    path = Path(args.out)
+    if not path.is_absolute():
+        path = ROOT / path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    head = ['Material', 'Biz', 'Div 1', 'Div 2', 'Div 3']
+    for ym in kept:
+        t = tag(ym)
+        head += [f'{t} price', f'{t} qty', f'{t} GSCM', f'{t} how',
+                 f'{t} rung']
+    with path.open('w', newline='', encoding='utf-8-sig') as f:
+        w = csv.writer(f)
+        w.writerow(head)
+        for code in sorted(chain):
+            row = [code, *chain[code][:4]]
+            for ym in kept:
+                v = kept[ym].get(code)
+                if v is None:
+                    row += ['', '', '', '', '']
+                    continue
+                row += [f"{v['price']:.2f}", v['qty'],
+                        f"{v['gscm']:.2f}" if v['gscm'] else '',
+                        v['how'], v.get('rung', '')]
+            w.writerow(row)
+
+    print(f'\n{"=" * 70}\nthe forecast\n{"=" * 70}')
+    wide = max(len(tag(y)) for y in kept)
+    print(f'  {"month":<{wide}}  {"materials":>9}  {"planned AUD":>13}  '
+          f'{"vs the sheet":>12}  model')
+    for ym, out in kept.items():
+        val = sum(v['price'] * max(v['qty'], 0.0) for v in out.values())
+        was = sum(v['gscm'] * max(v['qty'], 0.0) for v in out.values())
+        d = (val / was - 1) * 100 if was else 0.0
+        print(f'  {tag(ym):<{wide}}  {len(out):>9,}  {val:>13,.0f}  '
+              f'{d:>+11.1f}%  '
+              + ('plan' if ym in with_plan else 'blind'))
+        how = collections.Counter(v['how'] for v in out.values())
+        rung = collections.Counter()
+        for v in out.values():
+            if v.get('rung'):
+                rung[v['rung']] += 1
+        print(f'  {"":<{wide}}  '
+              + ', '.join(f'{n:,} {k}' for k, n in how.most_common())
+              + (' | ' + ', '.join(f'{n:,} off {k}'
+                                   for k, n in rung.most_common(3))
+                 if rung else ''))
+    print(f'\n-> {path}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

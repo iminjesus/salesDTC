@@ -161,6 +161,12 @@ def month_days(ym: int) -> list:
     return [date(y, m, d) for d in range(1, calendar.monthrange(y, m)[1] + 1)]
 
 
+def month_after(ym: int) -> int:
+    """The month after this one, in whatever width it was given."""
+    y, m = ym // 100, ym % 100
+    return (y + 1) * 100 + 1 if m == 12 else y * 100 + m + 1
+
+
 def months_back(ym: int, n: int) -> list:
     """The n months before ym, oldest first."""
     out, y, m = [], ym // 100, ym % 100
@@ -2952,7 +2958,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             grace: int | None = None, band=None,
             no_deals: bool = False, no_vouch=(),
             floor=None, ceil=None, trim_in=(), learn=None,
-            use_mgroup: bool = True) -> dict:
+            use_mgroup: bool = True,
+            history_to: int | None = None) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3091,7 +3098,18 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             f'{grace} day(s): {len(drop_day):,} product(s), {n:,} '
             'product-day(s)')
 
-    months = months_back(ym, back)
+    # The window is the `back` months before the month being priced,
+    # which is right while that month is the next one. It is not right
+    # for a month further out: pricing June off the six months before
+    # June reads five months that have not happened, and the model comes
+    # back confident off whatever fraction of one month is left. So the
+    # window can be anchored to the last month there is data for, and
+    # the same history then prices every month of the forecast.
+    months = months_back(month_after(history_to) if history_to else ym, back)
+    if history_to:
+        say(f'  the window is anchored at {MONTHS[(history_to % 100) - 1]} '
+            f"20{history_to // 100 % 100:02d} - the {back} month(s) to "
+            'there, not the ones before the month being priced')
     # Said before anything is priced, because a blank plan is not
     # visible in the prices it produces - they look like an ordinary
     # month, which is exactly the failure.
@@ -4297,7 +4315,7 @@ def write_csv(path, out) -> None:
         # in that column is the single thing that wrecks a deviation.
         w.writerow(['Material', 'Biz', 'Div 1', 'Div 2', 'Div 3',
                     'Planned qty', 'GSCM price', 'Re-priced', 'Change %',
-                    'RRP', 'Promo days', 'From', 'Nearest SKU',
+                    'RRP', 'Promo days', 'From', 'Rung', 'Nearest SKU',
                     'Actual qty', 'Actual amount', 'Actual price',
                     'Actual - Re-priced', 'Diff %', 'Actual - GSCM',
                     'Impact', 'Why'])
@@ -4315,7 +4333,7 @@ def write_csv(path, out) -> None:
                         '' if ch is None else f'{ch:+.1f}',
                         '' if v['rrp'] is None else f"{v['rrp']:.2f}",
                         f"{v['promo_days'] * 100:.0f}%", v['how'],
-                        v.get('near', ''),
+                        v.get('rung', ''), v.get('near', ''),
                         '' if not v.get('sold') else f"{v['sold']:.0f}",
                         '' if v.get('amt') is None else f"{v['amt']:.0f}",
                         '' if asp is None else f'{asp:.2f}',
@@ -4336,6 +4354,13 @@ def main() -> int:
                          'sheet prices first)')
     ap.add_argument('--back', type=int, default=6, metavar='N',
                     help='how many months of history to read (default 6)')
+    ap.add_argument('--history-to', type=int, default=None, metavar='YYMM',
+                    help='the last month there is data for. The window is '
+                         'the --back months ending here instead of the ones '
+                         'before the month being priced, which is what a '
+                         'forecast more than one month out needs: pricing '
+                         '2706 off the six months before it reads five that '
+                         'have not happened')
     ap.add_argument('--plan', nargs='+', default=list(PM.PLAN_STEMS),
                     metavar='STEM')
     ap.add_argument('--model', default='rrp',
@@ -4658,6 +4683,9 @@ def main() -> int:
                   clean_quiet=args.clean_quiet, words=args.words,
                   blind=args.blind, gifts_in=args.gifts_in,
                   use_mgroup=args.use_mgroup,
+                  history_to=((2000 + args.history_to // 100) * 100
+                              + args.history_to % 100)
+                  if args.history_to else None,
                   quote_new=args.quote_new,
                   grace=args.grace,
                   band=band_of(args.band), no_deals=args.no_deals,
