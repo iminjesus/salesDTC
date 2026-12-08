@@ -91,6 +91,13 @@ def main(argv=None) -> int:
     ap.add_argument('--out', default='docs/forecast.csv', metavar='FILE')
     ap.add_argument('--floor', type=float, default=30.0, metavar='PCT')
     ap.add_argument('--ceil', type=float, default=0.0, metavar='PCT')
+    ap.add_argument('--words', action='store_true',
+                    help='where the plan names a campaign nothing has ever '
+                         'run and states what comes off, use what it '
+                         'states. The rung a never-seen event needs: the '
+                         'window ends in November and has no Boxing Day in '
+                         'it, so nothing measured can price one')
+    ap.add_argument('--clean-quiet', action='store_true')
     ap.add_argument('--no-mgroup', dest='use_mgroup', action='store_false')
     ap.add_argument('--quiet', action='store_true',
                     help='only the per-month summary, not each run’s log')
@@ -127,7 +134,8 @@ def main(argv=None) -> int:
                   say,
                   floor=(args.floor / 100.0 if args.floor else None),
                   ceil=(args.ceil / 100.0 if args.ceil else None),
-                  use_mgroup=args.use_mgroup)
+                  use_mgroup=args.use_mgroup, words=args.words,
+                  clean_quiet=args.clean_quiet)
         if got:
             kept[ym] = got
 
