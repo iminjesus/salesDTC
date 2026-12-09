@@ -97,6 +97,10 @@ def main(argv=None) -> int:
                          'states. The rung a never-seen event needs: the '
                          'window ends in November and has no Boxing Day in '
                          'it, so nothing measured can price one')
+    ap.add_argument('--model', default='rrp',
+                    choices=('rrp', 'quote', 'campaign', 'simple'),
+                    help='the same default as reprice\u2019s own CLI, and '
+                         'what every comparison was measured on')
     ap.add_argument('--deep-in', dest='deep_in', nargs='+', default=(),
                     metavar='NAME',
                     help='narrow --deep-plan to these groups')
@@ -147,6 +151,7 @@ def main(argv=None) -> int:
                   say,
                   floor=(args.floor / 100.0 if args.floor else None),
                   ceil=(args.ceil / 100.0 if args.ceil else None),
+                  model=args.model,
                   use_mgroup=args.use_mgroup, words=args.words,
                   clean_quiet=args.clean_quiet,
                   plan_gifts=args.plan_gifts,
