@@ -53,50 +53,45 @@ MON = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
 
 
 def one_sheet(folder: Path, months, stem: str, say=print) -> str:
-    """The one gscm sheet that answers for most of these months.
+    """The one gscm sheet this forecast reads, by name. No scoring.
 
-    A forecast is one run and its months belong on one sheet. Left to
-    itself the picker chooses per month, and the folder holds several
-    sheets that do not carry the same columns: December came off the
-    estimate-price request, which counts a month and does not price it,
-    while January came off the year plan, which prices it. The same
-    material was then blank in one month and carried the sheet's own
-    price in the next, for a reason nothing on the page explained.
+    The folder keeps every sheet ever put in it, and the pickers in this
+    codebase all score the candidates somehow - most months covered,
+    newest, first found. Every one of those scores has at some point
+    chosen a sheet left over from last month's back-test, put its
+    material list into the forecast and its own prices through the
+    `kept` rung, and the only sign was a column of round numbers.
 
-    So the sheet is chosen once, by how many of the asked-for months it
-    can answer at all, and its own name is handed back as the stem every
-    month is then read under. `--gscm` overrides it.
+    So there is no score. The sheet is the one whose **name** carries
+    the first month asked for - `GSCM_Dec_*` for a run that starts in
+    December - and if that is not exactly one sheet the run stops and
+    says what it found. Guessing is what caused this.
     """
     if stem and stem.lower() != 'gscm':
         return stem
-    first = MON[(months[0] % 100) - 1].lower() if months else ''
-    rank = []
-    for f in pick_series(folder, 'gscm'):
-        got = {m % 100 for m in PP.months_in(f)}
-        n = sum(1 for ym in months if ym % 100 in got)
-        # A tie on coverage is the normal case, not the odd one: a year
-        # plan carries all twelve months and so answers for every month
-        # asked. Breaking it on whichever file came first put a whole
-        # other sheet's material list into the forecast - its SKUs, and
-        # its own prices through the `kept` rung. **The name decides**:
-        # the sheet named for the first month asked for is the sheet
-        # that month belongs to, which is the same rule `pick_month`
-        # uses one month at a time.
-        named = first and first in norm_stem(f.stem)
-        rank.append((n, 1 if named else 0, f))
-    rank.sort(key=lambda t: (t[0], t[1]), reverse=True)
-    if not rank or rank[0][0] <= 0:
+    if not months:
         return stem or 'gscm'
-    score, _, best = rank[0]
-    say(f'  reading every month from {best.name} - it answers for '
-        f'{score} of the {len(months)} month(s) asked for')
-    others = [f'{f.name} ({n}/{len(months)})' for n, _, f in rank[1:]]
-    if others:
-        say(f'    not: {", ".join(others[:4])}'
-            + (f' ... and {len(others) - 4:,} more' if len(others) > 4
-               else '')
-            + '. --gscm names another')
-    return best.stem
+    first = MON[(months[0] % 100) - 1]
+    found = pick_series(folder, 'gscm')
+    hits = [f for f in found if first.lower() in norm_stem(f.stem)]
+    if len(hits) == 1:
+        say(f'  reading every month from {hits[0].name} - its name '
+            f'carries {first}, the first month asked for')
+        rest = [f.name for f in found if f is not hits[0]]
+        if rest:
+            say(f'    and nothing from: {", ".join(rest[:5])}'
+                + (f' ... and {len(rest) - 5:,} more' if len(rest) > 5
+                   else ''))
+        return hits[0].stem
+    if not hits:
+        raise SystemExit(
+            f'no gscm sheet is named for {first}, the first month asked '
+            f'for. The folder has: {", ".join(f.name for f in found)}. '
+            'Name one with --gscm')
+    raise SystemExit(
+        f'{len(hits)} gscm sheets are named for {first}: '
+        + ', '.join(f.name for f in hits)
+        + '. Name one with --gscm')
 
 
 def parse_shift(items) -> dict:
