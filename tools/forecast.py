@@ -219,6 +219,12 @@ def main(argv=None) -> int:
                          'plans no units of. By default it is priced all '
                          'the same - the price does not come from the '
                          'quantity')
+    ap.add_argument('--only', nargs='+', default=(), metavar='CODE',
+                    help='keep only these materials in the sheet and in '
+                         'the summary. The whole month is still priced - '
+                         'a group rate is read off every product that '
+                         'has one - so a few codes come out at exactly '
+                         'the price they would in a full run')
     ap.add_argument('--detail', action='store_true',
                     help='add the working beside each month\u2019s price - '
                          'the raw price before any --shift, the planned '
@@ -269,6 +275,7 @@ def main(argv=None) -> int:
            if args.history_to else None)
     shifts = parse_shift(args.shift)
     stem = one_sheet(folder, args.months, args.gscm)
+    only = {PM.code_norm(c) for c in (args.only or ())}
     with_plan = set(args.with_plan or ())
     rough = {str(x).strip().lower() for x in (args.rough_plan or ())}
     all_rough = 'all' in rough
@@ -343,6 +350,18 @@ def main(argv=None) -> int:
     for out in kept.values():
         for code, v in out.items():
             chain.setdefault(code, (v.get('chain') or []) + [''] * 4)
+    if only:
+        chain = {c: v for c, v in chain.items() if PM.code_norm(c) in only}
+        kept = {ym: {c: v for c, v in out.items()
+                     if PM.code_norm(c) in only}
+                for ym, out in kept.items()}
+        miss = only - {PM.code_norm(c) for c in chain}
+        print(f'\n  --only: {len(chain):,} of {len(only):,} material(s) '
+              'found' + (f'; not in the sheet: {len(miss):,}' if miss
+                         else ''))
+        if not chain:
+            print('  nothing to write')
+            return 1
 
     path = Path(args.out)
     if not path.is_absolute():
