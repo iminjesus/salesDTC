@@ -80,7 +80,12 @@ def columns(head: list[str], ym: int) -> dict:
         'usd': find(head, f'{m} Price(USD)', f'{m} Price (USD)',
                     f'{up} PRICE(USD)'),
         'qty': find(head, f'{m} Targer Qty', f'{m} Target Qty',
-                    f'{m} Tgt Qty', f'{m} Qty', f'{up} QTY'),
+                    f'{m} Tgt Qty', f'{m} Qty', f'{up} QTY',
+                    # The estimate-price request names its quantity
+                    # `Dec_byAccount` and splits the material across one
+                    # row an account, which is where the B2B share comes
+                    # from. It carries no price column at all.
+                    f'{m}_byAccount', f'{up}_BYACCOUNT'),
         'amt_aud': find(head, f'{up}(AUD)', f'{m}(AUD)',
                         f'{m} Target Amt(AUD)'),
         'amt_usd': find(head, f'{up}(USD)', f'{m}(USD)',
@@ -107,10 +112,19 @@ def read_plan(path: Path, ym: int, say=print) -> dict | None:
         say(f'  {path.name}: no material column - it has '
             + ', '.join(h for h in head if h)[:160])
         return None
-    if at['aud'] is None and at['amt_aud'] is None:
+    priced = at['aud'] is not None or at['amt_aud'] is not None
+    if not priced and at['qty'] is None:
         say(f'  {path.name}: nothing for {m} in it - the columns are '
             + ', '.join(h for h in head if h)[:160])
         return None
+    if not priced:
+        # Readable, but with no price of its own. Everything that reads
+        # the sheet's price - the baseline to compare against, and the
+        # price a material keeps when nothing else can answer - has to
+        # know, or it reads nought and calls it a price.
+        say(f'  {path.name}: no {m} price column, only a quantity. The '
+            'list price comes off the promotion plan; the sheet has no '
+            'baseline for this month and no price to fall back on')
     ch = {name: find(head, *names) for name, names in CHAIN}
     acc = find(head, *ACCOUNT)
     derived = at['aud'] is None or at['usd'] is None
@@ -195,6 +209,7 @@ def read_plan(path: Path, ym: int, say=print) -> dict | None:
                 short += 1
     for v in items.values():
         v['b2b'] = (v['qty_b2b'] / v['qty']) if v['qty'] else 0.0
+        v['priced'] = priced
     items = {k: v for k, v in items.items() if v['qty'] or v['amt_aud']}
     if acc is not None:
         tq = sum(v['qty'] for v in items.values())
@@ -208,7 +223,8 @@ def read_plan(path: Path, ym: int, say=print) -> dict | None:
     if derived or short:
         say(f'  {short} price(s) worked out as the amount over the units - '
             'the sheet has no price column for them')
-    return {'ym': ym, 'file': path.name, 'items': items}
+    return {'ym': ym, 'file': path.name, 'items': items,
+            'priced': priced}
 
 
 def find_plan(folder: Path, stem: str = 'gscm'):
@@ -233,7 +249,14 @@ def months_in(path: Path) -> list:
     out = []
     for i in range(1, 13):
         at = columns(head, 2600 + i)
-        if at['aud'] is not None or at['amt_aud'] is not None:
+        # A **quantity** column is enough to say the month is in the
+        # sheet. It is not enough to price it - there is no list price
+        # in a quantity - but the list price comes off the promotion
+        # plan, and what the sheet is needed for is the material list,
+        # the chain and the B2B split. Refusing such a month here hid
+        # six months of a seven-month forecast behind one log line.
+        if (at['aud'] is not None or at['amt_aud'] is not None
+                or at['qty'] is not None):
             out.append(2600 + i)
     return out
 

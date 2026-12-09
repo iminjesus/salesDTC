@@ -3446,9 +3446,24 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
 
     out = {}
     how = collections.Counter()
+    # A sheet that carries the month as a quantity and no price - the
+    # estimate-price request is one - has no baseline and nothing to fall
+    # back on. The list price still comes off the promotion plan, so most
+    # products price normally; what changes is that `kept` has nothing to
+    # keep. Emitting the sheet's nought there would put a price of 0.00
+    # in the forecast, which is the worst failure this model can have.
+    has_base = bool(planned.get('priced', True))
+    no_base = 0
+    if not has_base:
+        say('\n  the sheet carries no price for this month, so there is '
+            'no baseline and no fallback: a material nothing can price '
+            'is left out rather than given the sheet\u2019s nought')
     for code, it in planned['items'].items():
         if is_held(code):
             held += 1
+            if not has_base:
+                no_base += 1
+                continue
             out[code] = {
                 'gscm': it['aud'], 'price': round(it['aud'], 2),
                 'how': 'kept', 'rrp': None, 'promo_days': 0.0,
@@ -3460,13 +3475,15 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             continue
         if model == 'simple':
             price, kind, rrp, promo, where = simple_price(
-                code, plan, canon, hist, levels, days, it['aud'], months,
+                code, plan, canon, hist, levels, days,
+                it['aud'] if has_base else None, months,
                 b2b=(None if no_mix else it.get('b2b')),
                 plan_mix=plan_mix, rrp_at=rrp_at,
                 quiet_list=quiet_list, promo_first=promo_first)
         else:
             price, kind, rrp, promo, where = price_for(
-                code, plan, canon, hist, levels, days, it['aud'],
+                code, plan, canon, hist, levels, days,
+                it['aud'] if has_base else None,
                 scope=scope, rrp_at=rrp_at, new_cap=new_cap,
                 plan_days=plan_days, plan_gifts=plan_gifts,
                 deep_plan=deep_plan, deep_takeup=deep_takeup,
@@ -3481,6 +3498,12 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                                    or planned['items'].get(PM.code_norm(c))
                                    or {}).get('aud'),
                 b2b=(None if no_mix else it.get('b2b')))
+        if price is None or (not has_base and kind == 'kept'):
+            # Nothing answered and there is no sheet price behind it, so
+            # there is no price for this material this month. Counted and
+            # reported, never emitted as a nought.
+            no_base += 1
+            continue
         how[kind] += 1
         # The nearest SKU is named on the row, not only in the prose, so a
         # sheet can filter on it: a new product priced off a neighbour is a
@@ -3501,7 +3524,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
         # which worked only while every reason ended in a bracket.
         took = RUNG.get(PM.code_norm(code))
         out[code] = {
-            'gscm': it['aud'], 'price': round(price, 2), 'how': kind,
+            'gscm': it['aud'] if has_base else 0.0,
+            'price': round(price, 2), 'how': kind,
             'rrp': rrp, 'promo_days': round(promo, 3), 'qty': it['qty'],
             'near': near, 'why': '; '.join(where),
             'chain': it['chain'],
@@ -3568,6 +3592,10 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                            if len(got) > 12 else ''))
     say(f'\nre-priced {len(out):,} material(s): '
         + ', '.join(f'{n:,} {k}' for k, n in how.most_common()))
+    if no_base:
+        say(f'  {no_base:,} material(s) have no price this month: nothing '
+            'in the window or its groups could answer, and the sheet '
+            'carries no price to fall back on')
 
     if blind and RUNG:
         # Products, not days: a product counts once for every rung it took

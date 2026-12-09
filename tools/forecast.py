@@ -277,9 +277,13 @@ def main(argv=None) -> int:
                   * (1 + shift_for(chain.get(code), shifts) / 100.0)
                   for code, v in out.items())
         was = sum(v['gscm'] * max(v['qty'], 0.0) for v in out.values())
-        d = (val / was - 1) * 100 if was else 0.0
+        # A month the sheet carries as a quantity and no price has no
+        # baseline, so there is nothing to be a per cent of. `-` rather
+        # than the +0.0% that a nought denominator would read as.
+        cell = (f'{(val / was - 1) * 100:>+11.1f}%' if was
+                else f'{"-":>12}')
         print(f'  {tag(ym):<{wide}}  {len(out):>9,}  {val:>13,.0f}  '
-              f'{d:>+11.1f}%  ' + mode_of(ym))
+              f'{cell}  ' + mode_of(ym))
         how = collections.Counter(v['how'] for v in out.values())
         rung = collections.Counter()
         for v in out.values():
