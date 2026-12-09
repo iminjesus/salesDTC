@@ -297,8 +297,11 @@ def main(argv=None) -> int:
 
     print(f'\n{"=" * 70}\nthe forecast\n{"=" * 70}')
     wide = max(len(tag(y)) for y in kept)
-    print(f'  {"month":<{wide}}  {"materials":>9}  {"planned AUD":>13}  '
-          f'{"vs the sheet":>12}  model')
+    # A blank in the sheet is a material this month could not price,
+    # and which month it was is the first thing anyone asks. The union
+    # of every month is the row count, so the shortfall is the answer.
+    print(f'  {"month":<{wide}}  {"priced":>9}  {"blank":>7}  '
+          f'{"planned AUD":>13}  {"vs the sheet":>12}  model')
     for ym, out in kept.items():
         val = sum(v['price'] * max(v['qty'], 0.0)
                   * (1 + shift_for(chain.get(code), shifts) / 100.0)
@@ -309,8 +312,9 @@ def main(argv=None) -> int:
         # than the +0.0% that a nought denominator would read as.
         cell = (f'{(val / was - 1) * 100:>+11.1f}%' if was
                 else f'{"-":>12}')
-        print(f'  {tag(ym):<{wide}}  {len(out):>9,}  {val:>13,.0f}  '
-              f'{cell}  ' + mode_of(ym))
+        gap = len(chain) - len(out)
+        print(f'  {tag(ym):<{wide}}  {len(out):>9,}  {gap:>7,}  '
+              f'{val:>13,.0f}  {cell}  ' + mode_of(ym))
         how = collections.Counter(v['how'] for v in out.values())
         rung = collections.Counter()
         for v in out.values():
@@ -321,6 +325,13 @@ def main(argv=None) -> int:
               + (' | ' + ', '.join(f'{n:,} off {k}'
                                    for k, n in rung.most_common(3))
                  if rung else ''))
+    short = {ym: len(chain) - len(out) for ym, out in kept.items()}
+    if any(short.values()):
+        print(f'\n  the sheet has {len(chain):,} material(s) in all. A '
+              'blank is a month that\n  material could not be priced for '
+              '- nothing in the window or its groups\n  could answer, and '
+              'the sheet carries no price to fall back on.\n  `--detail` '
+              'names the rung each priced one took.')
     if shifts:
         print('\n  the level correction applied, by group:')
         for name, pct in sorted(shifts.items()):
