@@ -498,6 +498,53 @@ def tail_table(models: list, say=print, cuts=(30.0, 50.0)) -> None:
         say(f'{lab[:w - 1]:<{w}}{len(got):>9,}{cells}')
 
 
+def level_table(by: str, models: list, say=print) -> None:
+    """The level each model is out by, **as a per cent**, per group.
+
+    The compare table gives the level in dollars, which is the right unit
+    for reading one month against another and the wrong one for carrying
+    a correction forward: 75 AUD is a tenth of a phone and a third of an
+    accessory. The same number as a share of the price travels.
+
+    These are the figures a hand correction is made of. A model that has
+    the shape right and the level wrong is corrected by multiplying, and
+    the sign works out: the gap is realised less planned, so a group at
+    -7.2% was priced 7.2% too dear and wants x 0.928.
+    """
+    if not models:
+        return
+    cols = [('GSCM', models[0][1], 'gp')] + [(lab, rs, 'pp')
+                                             for lab, rs in models]
+    at = {}
+    for i, (lab, rows, key) in enumerate(cols):
+        gs = {o['name']: o for o in group(rows, by)}
+        whole = group([dict(r, _all='all') for r in rows], '_all')[0]
+        at[i] = (gs, whole, key)
+    keys = [o['name'] for o in group(models[0][1], by)]
+    w = max(14, max((len(k) for k in keys), default=6) + 1)
+    pad = 16
+    say('\nlevel = the same gap as a % of the price that basis planned. '
+        'A group at -7.2% was\n        priced 7.2% too dear, and a hand '
+        'correction for it multiplies by 0.928\n')
+    say(f'{by:<{w}}{"units":>9}'
+        + ''.join(f'{lab[:pad - 1]:>{pad}}' for lab, _, _ in cols))
+
+    def line(name, pick):
+        cells, units = '', 0.0
+        for i in range(len(cols)):
+            o, key = pick(i), at[i][2]
+            d = o.get(key) if o else None
+            if i == 0 and o:
+                units = o['units']
+            cells += ('-' if not d else f'{d["mean"]:+.1f}%').rjust(pad)
+        return f'{name[:w - 1]:<{w}}{units:>9,.0f}{cells}'
+
+    for name in keys:
+        say(line(name, lambda i, nm=name: at[i][0].get(nm)))
+    say('-' * (w + 9 + pad * len(cols)))
+    say(line('all', lambda i: at[i][1]))
+
+
 def says(o: dict) -> str:
     """The one sentence the two numbers of a group add up to.
 
@@ -709,6 +756,7 @@ def main() -> int:
         print(f'{len(done[0][1]):,} material(s)')
         compare_table(args.by, done)
         tail_table(done)
+        level_table(args.by, done)
         return 0
 
     rows, _ = analyse(folder, ym, args.back, args.plan,

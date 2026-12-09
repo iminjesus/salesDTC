@@ -279,3 +279,71 @@ while its shape is far worse (sd 158 against 117). On November it is not
 close - 107 against 55. Over both months the model has 77 against the
 sheet's 125, so it is the better basis, and October says the margin is not
 everywhere.
+
+## `--shift` - the level is corrected by hand, on purpose
+
+The model has the shape right and the level wrong, and the two are fixed
+in different places. The shape is a measurement and belongs in the tool.
+The level is a judgement about how promoted the month ahead will be, and
+nothing in the data answers it: the blend assumes the month ahead is
+promoted about as much as the six behind it, which is why November came
+back 75 AUD a unit too dear and October 49.
+
+Both ways of fixing that inside the tool were measured and both sold the
+tail to buy the level (see above). So the tool stops at the shape.
+
+```
+py tools\price_spread.py --month 2611 --by div1 --compare rrp+giftdays
+```
+
+prints the level per group as a **per cent**, which is the unit that
+carries - 75 AUD is a tenth of a phone and a third of an accessory:
+
+```
+level = the same gap as a % of the price that basis planned
+
+div1              units    rrp+giftdays
+MX               20,141           -7.1%
+DA                2,956           -9.4%
+VD                6,324          -11.8%
+```
+
+A group at -7.1% was priced 7.1% too dear, so it wants x 0.929:
+
+```
+py tools\forecast.py --months 2612 2701 2702 2703 2704 2705 2706 ^
+   --history-to 2611 --gift-days ^
+   --shift MX=-7.1 DA=-9.4 VD=-11.8 ^
+   --out docs\forecast.csv
+```
+
+Names match the product's chain **narrowest first** - Material Group, then
+Div 3, Div 2, Div 1, Biz - so `--shift MX=-7 "MOBILE PHONE"=-12` corrects
+phones by 12 and the rest of MX by 7. `all=` is the fallback.
+
+The sheet keeps both: `<Mon> price` is corrected, `<Mon> raw` is what the
+model said, and `Shift %` is what was applied. Nothing is hidden inside a
+number.
+
+### Choosing the figures
+
+Read them off a month that has already happened, and read **two**:
+October and November disagree, which is the point rather than a problem.
+
+```
+  level        Oct     Nov
+  MX         -5.6%   -7.1%     November is Black Friday
+  VD         -3.4%  -11.8%
+  DA        -10.3%   -9.4%
+```
+
+December 2026 is a deep month and its window already carries Black
+Friday, so it wants less correction than November's figure, not more.
+January to June are not deep months and their window still carries Black
+Friday, so they lean the **other** way - the model is already cheap there
+and a negative shift makes it worse.
+
+That is a judgement, which is why it is a flag and not a default. One
+honest way to put a number on it: run the forecast twice, once at
+`--history-to 2611` and once at `--history-to 2610` (no Black Friday in
+the window), and let the difference between them set how far to move.

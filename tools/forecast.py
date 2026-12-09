@@ -37,6 +37,34 @@ MON = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
 
+def parse_shift(items) -> dict:
+    """`MX=-7.1` -> {'MX': -7.1}. `all=` sets the fallback."""
+    out = {}
+    for it in items or ():
+        if '=' not in it:
+            raise SystemExit(f'--shift wants NAME=PCT, not {it!r}')
+        name, pct = it.split('=', 1)
+        try:
+            out[name.strip().upper()] = float(pct)
+        except ValueError:
+            raise SystemExit(f'--shift {it!r}: {pct!r} is not a number')
+    return out
+
+
+def shift_for(chain, shifts: dict) -> float:
+    """The correction for a product, by the first of its names that has one.
+
+    Matched narrowest first - the chain runs Biz, Div 1, Div 2, Div 3,
+    Material Group - so a correction named at Div 3 beats one named at the
+    division it sits in. `all` is the fallback.
+    """
+    for c in reversed(list(chain or ())):
+        got = shifts.get((c or '').strip().upper())
+        if got is not None:
+            return got
+    return shifts.get('ALL', 0.0)
+
+
 def tag(ym: int) -> str:
     """2701 -> `Jan 27`, the spelling a column header wants."""
     return f'{MON[(ym % 100) - 1]} {ym // 100 % 100:02d}'
@@ -97,6 +125,15 @@ def main(argv=None) -> int:
                          'states. The rung a never-seen event needs: the '
                          'window ends in November and has no Boxing Day in '
                          'it, so nothing measured can price one')
+    ap.add_argument('--shift', nargs='+', default=(), metavar='NAME=PCT',
+                    help='a hand correction to the level, per group: '
+                         '`--shift MX=-7.1 VD=-9.4 all=-6` multiplies MX '
+                         'prices by 0.929 and so on. The model has the '
+                         'shape right and the level wrong, and the level '
+                         'is the part a person judges - read the figures '
+                         'off price_spread\u2019s level table on a month '
+                         'that has already happened. The raw price is kept '
+                         'in the sheet beside the corrected one')
     ap.add_argument('--model', default='rrp',
                     choices=('rrp', 'quote', 'campaign', 'simple'),
                     help='the same default as reprice\u2019s own CLI, and '
@@ -129,6 +166,7 @@ def main(argv=None) -> int:
 
     hto = ((2000 + args.history_to // 100) * 100 + args.history_to % 100
            if args.history_to else None)
+    shifts = parse_shift(args.shift)
     with_plan = set(args.with_plan or ())
     rough = {str(x).strip().lower() for x in (args.rough_plan or ())}
     all_rough = 'all' in rough
@@ -178,22 +216,24 @@ def main(argv=None) -> int:
     if not path.is_absolute():
         path = ROOT / path
     path.parent.mkdir(parents=True, exist_ok=True)
-    head = ['Material', 'Biz', 'Div 1', 'Div 2', 'Div 3']
+    head = ['Material', 'Biz', 'Div 1', 'Div 2', 'Div 3', 'Shift %']
     for ym in kept:
         t = tag(ym)
-        head += [f'{t} price', f'{t} qty', f'{t} GSCM', f'{t} how',
-                 f'{t} rung']
+        head += [f'{t} price', f'{t} raw', f'{t} qty', f'{t} GSCM',
+                 f'{t} how', f'{t} rung']
     with path.open('w', newline='', encoding='utf-8-sig') as f:
         w = csv.writer(f)
         w.writerow(head)
         for code in sorted(chain):
-            row = [code, *chain[code][:4]]
+            pct = shift_for(chain[code], shifts)
+            row = [code, *chain[code][:4], f'{pct:+.1f}' if pct else '']
             for ym in kept:
                 v = kept[ym].get(code)
                 if v is None:
-                    row += ['', '', '', '', '']
+                    row += ['', '', '', '', '', '']
                     continue
-                row += [f"{v['price']:.2f}", v['qty'],
+                row += [f"{v['price'] * (1 + pct / 100.0):.2f}",
+                        f"{v['price']:.2f}", v['qty'],
                         f"{v['gscm']:.2f}" if v['gscm'] else '',
                         v['how'], v.get('rung', '')]
             w.writerow(row)
@@ -203,7 +243,9 @@ def main(argv=None) -> int:
     print(f'  {"month":<{wide}}  {"materials":>9}  {"planned AUD":>13}  '
           f'{"vs the sheet":>12}  model')
     for ym, out in kept.items():
-        val = sum(v['price'] * max(v['qty'], 0.0) for v in out.values())
+        val = sum(v['price'] * max(v['qty'], 0.0)
+                  * (1 + shift_for(chain.get(code), shifts) / 100.0)
+                  for code, v in out.items())
         was = sum(v['gscm'] * max(v['qty'], 0.0) for v in out.values())
         d = (val / was - 1) * 100 if was else 0.0
         print(f'  {tag(ym):<{wide}}  {len(out):>9,}  {val:>13,.0f}  '
@@ -218,6 +260,11 @@ def main(argv=None) -> int:
               + (' | ' + ', '.join(f'{n:,} off {k}'
                                    for k, n in rung.most_common(3))
                  if rung else ''))
+    if shifts:
+        print('\n  the level correction applied, by group:')
+        for name, pct in sorted(shifts.items()):
+            print(f'    {name:<16}{pct:>+7.1f}%   x {1 + pct / 100.0:.3f}')
+        print('    the raw price is in the sheet beside the corrected one')
     print(f'\n-> {path}')
     return 0
 
