@@ -93,6 +93,9 @@ MIN_DAYS = 3
 # How many of a group's own products must have a discount before the group
 # can answer for one that has none.
 MIN_SKUS = 3
+# How much of a material code two products must share before one stands
+# in for the other on the code alone, with no group level in common.
+MIN_PREFIX = 6
 # The product levels this borrows by, coarsest last.
 PROD_COLS = {'div3': ('Div 3', 'Div3', 'Category', 'Prod_group'),
              'div1': ('Div 1', 'Div1', 'Division 1', 'Division'),
@@ -1885,6 +1888,22 @@ def nearest(k, lv, rrp, hist, levels, rrp_at):
     phone in two colours, and they are priced alike because they are the same
     thing. The shared prefix finds that where a division cannot.
     """
+    def run_of(other):
+        run = 0
+        for a, b in zip(k, other):
+            if a != b:
+                break
+            run += 1
+        return run
+
+    def gap_of(other):
+        if not rrp:
+            return 0.0
+        o_rrp = rrp_at(other)
+        # Nearest list price, as a ratio - 100 off a 200 phone is not the
+        # same distance as 100 off a 4,000 fridge.
+        return -abs((o_rrp or rrp) / rrp - 1.0)
+
     best, score = None, None
     for other in hist.skus:
         if other == k or hist.sold(other) < MIN_UNITS:
@@ -1897,18 +1916,30 @@ def nearest(k, lv, rrp, hist, levels, rrp_at):
                 break
         else:
             continue
-        run = 0
-        for a, b in zip(k, other):
-            if a != b:
-                break
-            run += 1
-        gap = 0.0
-        if rrp:
-            o_rrp = rrp_at(other)
-            # Nearest list price, as a ratio - 100 off a 200 phone is not the
-            # same distance as 100 off a 4,000 fridge.
-            gap = -abs((o_rrp or rrp) / rrp - 1.0)
-        here = (tier, run, gap)
+        here = (tier, run_of(other), gap_of(other))
+        if score is None or here > score:
+            best, score = other, here
+    if best is not None:
+        return best
+
+    # **The code itself, where no level matched.** A level match was the
+    # way in and the only way in: a product whose Div 3 is spelt one way
+    # in the sheet and another in the master shares a level with nobody,
+    # and was given no neighbour however plainly its code named one.
+    # AR40H09C1AMNSA and AR40H09CADWNSA run together for eight
+    # characters and are the same unit in two trims.
+    #
+    # It is the weaker evidence of the two, which is why it is the
+    # second pass rather than another tier: a prefix is a naming
+    # convention and a division is a fact. `MIN_PREFIX` is long enough
+    # that a shared brand stem is not a match.
+    for other in hist.skus:
+        if other == k or hist.sold(other) < MIN_UNITS:
+            continue
+        run = run_of(other)
+        if run < MIN_PREFIX:
+            continue
+        here = (run, gap_of(other))
         if score is None or here > score:
             best, score = other, here
     return best
