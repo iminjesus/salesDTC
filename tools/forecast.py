@@ -219,6 +219,18 @@ def main(argv=None) -> int:
                          'plans no units of. By default it is priced all '
                          'the same - the price does not come from the '
                          'quantity')
+    ap.add_argument('--new-from', default='sheet',
+                    choices=('sheet', 'asp', 'rate'),
+                    help='what to do for a material with no list price '
+                         'and no ASP of its own. `sheet` keeps the GSCM '
+                         'price, which a quantity-only sheet does not '
+                         'have - so the material comes out blank. `asp` '
+                         'prices it off the nearest product that has '
+                         'sold: same range, else same material group, '
+                         'else same Div 3. It was measured worse than '
+                         'keeping the sheet price, and where there is no '
+                         'sheet price to keep the comparison is against '
+                         'a blank instead')
     ap.add_argument('--only', nargs='+', default=(), metavar='CODE',
                     help='keep only these materials in the sheet and in '
                          'the summary. The whole month is still priced - '
@@ -301,7 +313,7 @@ def main(argv=None) -> int:
                   say,
                   floor=(args.floor / 100.0 if args.floor else None),
                   ceil=(args.ceil / 100.0 if args.ceil else None),
-                  model=args.model,
+                  model=args.model, new_from=args.new_from,
                   price_unplanned=args.price_unplanned,
                   gscm=stem,
                   sheet_levels=args.sheet_levels,
