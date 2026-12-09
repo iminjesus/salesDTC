@@ -320,6 +320,24 @@ def pick_month(folder: Path, stem: str = 'gscm', ym: int | None = None,
                 'picks another')
         return have[ym], ym
     if ym not in have:
+        # **A column says the month and not the year.** `Jan_byAccount`
+        # is January, and which January is not in the sheet anywhere;
+        # `months_in` has to put it in some year and puts it in this
+        # one. So a sheet asked for January 2027 looks as though it has
+        # nothing, while `read_plan` - which reads the column by its
+        # month name alone - would read it perfectly.
+        #
+        # So the month is matched on its own where the year did not
+        # match, and the assumption is said out loud rather than made
+        # quietly. A sheet that carries the same month twice is not
+        # resolved this way, because then the year is a real question.
+        same = [m for m in have if m % 100 == ym % 100]
+        if len(same) == 1:
+            f = have[same[0]]
+            say(f'  {f.name} has a {MONTHS[(ym % 100) - 1]} column with no '
+                f'year on it, and 20{ym // 100:02d} was asked for - taking '
+                'it as that year')
+            return f, ym
         say(f'  no {stem}_* sheet prices {MONTHS[(ym % 100) - 1]} - '
             + ', '.join(f'{MONTHS[(m % 100) - 1]} is in {have[m].name}'
                         for m in sorted(have)))

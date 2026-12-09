@@ -253,13 +253,17 @@ def main(argv=None) -> int:
     if not path.is_absolute():
         path = ROOT / path
     path.parent.mkdir(parents=True, exist_ok=True)
+    # `Dec 26` on its own is read by Excel as the 26th of December and
+    # written back as a date, so the column loses its name. The extra
+    # word stops that.
     head = ['Material', 'Biz', 'Div 1', 'Div 2', 'Div 3']
     if shifts:
         head.append('Shift %')
     for ym in kept:
         t = tag(ym)
         head += ([f'{t} price', f'{t} raw', f'{t} qty', f'{t} GSCM',
-                  f'{t} how', f'{t} rung'] if args.detail else [t])
+                  f'{t} how', f'{t} rung']
+                 if args.detail else [f'{t} price'])
     with path.open('w', newline='', encoding='utf-8-sig') as f:
         w = csv.writer(f)
         w.writerow(head)
