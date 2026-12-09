@@ -94,6 +94,100 @@ def one_sheet(folder: Path, months, stem: str, say=print) -> str:
         + '. Name one with --gscm')
 
 
+MIN_PREFIX = 6
+
+
+def _run(a: str, b: str) -> int:
+    """How many characters two material codes share from the left."""
+    i = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        i += 1
+    return i
+
+
+def fill_blanks(kept: dict, chain: dict, say=print) -> int:
+    """Give every material a price in every month, and say how.
+
+    The ladder inside `reprice` can run out: no list price, no ASP of its
+    own, and no group whose rate it may borrow. That is an honest answer
+    to "what does the window say about this product" and a useless one to
+    "what should we charge for it", which is the question the sheet is
+    for. A blank cell is not a cautious number, it is a cell somebody has
+    to fill by hand anyway.
+
+    So the blanks are filled here, after the pricing, from the nearest
+    thing there is - and each one is marked with what was used, because a
+    filled cell and a measured one are not the same and the sheet should
+    not pretend otherwise. In order:
+
+      1 the same material in another month - the same product, and the
+        price barely moves month to month
+      2 the material whose **code** runs alongside it longest, among
+        those priced that month: EF-WS952CBEGWW and EF-WS952CWEGWW are
+        one product in two finishes
+      3 the median of its Div 3, then its Div 1 - a category level, which
+        is weak, but a category's middle is the right order of magnitude
+      4 the month's own median, which says only "a product of this book"
+    """
+    filled = 0
+    how = collections.Counter()
+    for ym, out in kept.items():
+        if not out:
+            continue
+        priced = sorted(out)
+        mid_all = sorted(v['price'] for v in out.values())
+        by_lvl: dict = {}
+        for code, v in out.items():
+            ch = chain.get(code) or []
+            for at in (3, 1):                      # Div 3, then Div 1
+                name = (ch[at].strip() if len(ch) > at else '')
+                if name:
+                    by_lvl.setdefault((at, name), []).append(v['price'])
+        for code in chain:
+            if code in out:
+                continue
+            got = why = None
+            for other, o in kept.items():          # 1 another month
+                if other != ym and code in o:
+                    got, why = o[code]['price'], f'the same SKU in {tag(other)}'
+                    break
+            if got is None:                        # 2 the nearest code
+                best, run = None, 0
+                for c in priced:
+                    r = _run(code, c)
+                    if r > run:
+                        best, run = c, r
+                if best is not None and run >= MIN_PREFIX:
+                    got, why = out[best]['price'], f'nearest code {best}'
+            if got is None:                        # 3 its category
+                ch = chain.get(code) or []
+                for at, label in ((3, 'Div 3'), (1, 'Div 1')):
+                    name = (ch[at].strip() if len(ch) > at else '')
+                    vals = sorted(by_lvl.get((at, name)) or [])
+                    if vals:
+                        got, why = vals[len(vals) // 2], f'its {label} median'
+                        break
+            if got is None and mid_all:            # 4 the book
+                got, why = mid_all[len(mid_all) // 2], 'the month\u2019s median'
+            if got is None:
+                continue
+            out[code] = {'price': got, 'gscm': 0.0, 'qty': 0.0, 'rrp': None,
+                         'how': 'filled', 'rung': why, 'chain':
+                         chain.get(code) or [], 'filled': True}
+            filled += 1
+            how[why.split(' ')[0] if why.startswith('nearest')
+                else why] += 1
+    if filled:
+        say(f'\n  {filled:,} blank cell(s) filled, because a blank is a '
+            'cell somebody fills by hand anyway.\n  --detail marks each '
+            'one: `how` reads `filled` and `rung` says what was used.')
+        for why, cnt in how.most_common(6):
+            say(f'    {cnt:>6,}  {why}')
+    return filled
+
+
 def parse_shift(items) -> dict:
     """`MX=-7.1` -> {'MX': -7.1}. `all=` sets the fallback."""
     out = {}
@@ -219,6 +313,10 @@ def main(argv=None) -> int:
                          'plans no units of. By default it is priced all '
                          'the same - the price does not come from the '
                          'quantity')
+    ap.add_argument('--no-fill', dest='fill', action='store_false',
+                    help='leave a cell blank where nothing could price '
+                         'it, instead of filling it from the nearest '
+                         'thing there is and marking it')
     ap.add_argument('--new-from', default='sheet',
                     choices=('sheet', 'asp', 'rate'),
                     help='what to do for a material with no list price '
@@ -374,6 +472,9 @@ def main(argv=None) -> int:
         if not chain:
             print('  nothing to write')
             return 1
+
+    if args.fill:
+        fill_blanks(kept, chain, say=print)
 
     path = Path(args.out)
     if not path.is_absolute():
