@@ -284,9 +284,14 @@ def price_list(folder: Path, ym: int, say=print) -> dict:
     """{code: list price} for one month, out of the monthly price file.
 
     One row a material a condition, so a material is in it several times
-    at several prices - a list price and the nets under it. The **highest**
-    stands as the list price, on the same reasoning `rrp_of` uses for a
-    plan with no RRP column: the list price is the one nothing is off.
+    at several prices. The **commonest** stands, which is the rule
+    `rrp_of` already uses to pick an RRP out of a plan's many lines.
+
+    Taking the highest instead was wrong by exactly the spread of the
+    file: MU-PE1T0S/WW is in it six times, 305.77 four of them and
+    423.75 twice, and the highest put every price off it up by 1.386.
+    One mistyped or odd-condition row should not become the price, and
+    the way to stop it is to count rather than to rank.
     """
     f = pick_file(folder, *PRICE_STEMS)
     if f is None:
@@ -326,7 +331,7 @@ def price_list(folder: Path, ym: int, say=print) -> dict:
             f'Price_{want} column - it has: '
             + ', '.join(h for h in head if h)[:120])
         return {}
-    out: dict = {}
+    seen: dict = {}
     for r in rows[1:]:
         if k >= len(r) or at >= len(r):
             continue
@@ -334,8 +339,14 @@ def price_list(folder: Path, ym: int, say=print) -> dict:
         v = parse_number(r[at])
         if not code or not v or v <= 0:
             continue
-        if v > out.get(code, 0.0):
-            out[code] = v
+        seen.setdefault(code, []).append(round(v, 4))
+    out = {}
+    for code, vals in seen.items():
+        c = collections.Counter(vals)
+        top = max(c.values())
+        # A tie goes to the lower: two conditions equally often is not
+        # evidence for the dearer one.
+        out[code] = min(v for v, got in c.items() if got == top)
     say(f'  the monthly price list: {f.name}, Price_{took}, '
         f'{len(out):,} material(s) - a fallback list price where the '
         'promotion plan quotes none')
