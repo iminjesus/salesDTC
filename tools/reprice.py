@@ -3283,12 +3283,21 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
         for code, it in (planned.get('items') or {}).items():
             ch = it.get('chain') or ()
             k = PM.code_norm(code)
-            if sheet_levels and not (levels.get(k) or {}):
+            if sheet_levels:
+                # **Per level, not per code.** The test used to be "the
+                # master has nothing at all for this code", and by the
+                # time it ran `prod_group.csv` had already put a material
+                # group there - so every code looked known and the fill
+                # never fired, which is why turning the flag on changed
+                # no blanks. A code can have a material group and no
+                # Div 3, and it is the Div 3 that is missing from the
+                # ladder.
+                lv = levels.setdefault(k, {})
                 for name, at in (('biz', 0), ('div1', 1),
                                  ('div2', 2), ('div3', 3)):
                     v = (ch[at].strip() if len(ch) > at else '')
-                    if v:
-                        levels.setdefault(k, {})[name] = v
+                    if v and not (lv.get(name) or '').strip():
+                        lv[name] = v
                         sheet_lv[name] += 1
             g = (ch[4].strip() if len(ch) > 4 else '')
             if not g:
