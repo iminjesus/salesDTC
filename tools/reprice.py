@@ -289,11 +289,29 @@ def price_list(folder: Path, ym: int, say=print) -> dict:
         return {}
     head = [h.strip() for h in rows[0]]
     k = find(head, *PRICE_KEYS)
-    at = find(head, f'Price_{ym % 10000}', f'Price {ym % 10000}',
-              f'{ym % 10000}')
+    want = ym % 10000
+    at = find(head, f'Price_{want}', f'Price {want}', f'{want}')
+    took = want
+    if k is not None and at is None:
+        # The file starts at January and December is being priced. A
+        # list price is a standing price - it does not change because
+        # the month did - so the nearest month in the file stands in,
+        # the next one first. Said out loud: a borrowed column is a
+        # thing to know about, not to discover later.
+        have = {}
+        for i, h in enumerate(head):
+            m = re.fullmatch(r'(?:price[_ ]?)?(\d{4})', key_norm(h) or '')
+            if m:
+                have[int(m.group(1))] = i
+        if have:
+            took = min(have, key=lambda m: (m < want, abs(m - want)))
+            at = have[took]
+            say(f'  {f.name} has no Price_{want}; using Price_{took}, '
+                'the nearest month it carries - a list price stands '
+                'until it is changed')
     if k is None or at is None:
         say(f'  ! {f.name} has no material column or no '
-            f'Price_{ym % 10000} column - it has: '
+            f'Price_{want} column - it has: '
             + ', '.join(h for h in head if h)[:120])
         return {}
     out: dict = {}
@@ -306,7 +324,7 @@ def price_list(folder: Path, ym: int, say=print) -> dict:
             continue
         if v > out.get(code, 0.0):
             out[code] = v
-    say(f'  the monthly price list: {f.name}, Price_{ym % 10000}, '
+    say(f'  the monthly price list: {f.name}, Price_{took}, '
         f'{len(out):,} material(s) - a fallback list price where the '
         'promotion plan quotes none')
     return out
