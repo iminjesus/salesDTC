@@ -3186,6 +3186,18 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     # group is the exception: only the sheet has it, so only the sheet
     # sets it, and it overrides the group file.
     LINKS = (('biz', 0), ('div1', 1), ('div2', 2), ('div3', 3))
+    # What the master already calls each level, so a name the sheet
+    # brings that the master never used can be told apart. The two files
+    # are maintained separately and nothing makes them agree on spelling:
+    # if the sheet says `DA` where the master says `Digital Appliance`,
+    # filling from the sheet does not join a product to its division, it
+    # founds a second division of one. A rate borrowed from a bucket of
+    # one is not a rate, and it is the kind of break that shows up only
+    # as prices that look a bit wrong.
+    known = {name: {(v.get(name) or '').strip().upper()
+                    for v in levels.values() if (v.get(name) or '').strip()}
+             for name, _ in LINKS}
+    fresh: dict = {name: set() for name, _ in LINKS}
     filled = collections.Counter()
     groups = set()
     for code, it in (planned.get('items') or {}).items():
@@ -3197,6 +3209,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             if v and not (lv.get(name) or '').strip():
                 lv[name] = v
                 filled[name] += 1
+                if v.upper() not in known[name]:
+                    fresh[name].add(v)
         if use_mgroup:
             g = (ch[4].strip() if len(ch) > 4 else '')
             if g:
@@ -3213,6 +3227,16 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     if rest:
         say(f'  the sheet also filled levels the product master does not '
             f'have: {", ".join(rest)}')
+    odd = {k: v for k, v in fresh.items() if v}
+    if odd:
+        say('  ! and some of those names are ones the master never uses, '
+            'so they are\n    new groups rather than the existing ones - '
+            'a product filled this way\n    borrows from a bucket that '
+            'may hold only itself:')
+        for name, vals in odd.items():
+            say(f'    {name:<6} {", ".join(sorted(vals)[:8])}'
+                + (f' ... and {len(vals) - 8:,} more' if len(vals) > 8
+                   else ''))
 
     # A clearance is a shelf being emptied, not a sale being run, and a
     # window that averages one in carries a run-out forward into a month
