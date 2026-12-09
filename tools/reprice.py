@@ -217,7 +217,7 @@ def campaign_at(plan, canon, code: str, day) -> str:
             or ('(nationwide)' if nat else NO_CAMP))
 
 
-def rrp_of(plan, code: str, since=None, strict: bool = True):
+def rrp_of(plan, code: str, since=None, strict: bool = False):
     """The list price the plan quotes for a product.
 
     The RRP column where there is one, and the plan has several price columns
@@ -3175,7 +3175,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             price_unplanned: bool = False,
             gscm: str = 'gscm',
             sheet_levels: bool = False,
-            rrp_guess: bool = False) -> dict:
+            rrp_guess: bool = True) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -4856,12 +4856,14 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
-    ap.add_argument('--rrp-guess', action='store_true',
-                    help='where the promotion plan has no RRP, take the '
-                         'highest of whatever other prices the line '
-                         'quotes. Off: a product has one list price, and '
-                         'where the plan does not carry it the monthly '
-                         'price list does')
+    ap.add_argument('--no-rrp-guess', dest='rrp_guess',
+                    action='store_false',
+                    help='where the promotion plan has no RRP, stop '
+                         'rather than take the highest of whatever other '
+                         'prices the line quotes. On by default because '
+                         'every measurement behind this model was made '
+                         'with the guess in; off, the monthly price list '
+                         'answers instead')
     ap.add_argument('--sheet-levels', action='store_true',
                     help='for a code the product master does not have at '
                          'all, take Div 3 / Div 1 / Biz off the GSCM '

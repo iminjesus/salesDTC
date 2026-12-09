@@ -194,9 +194,11 @@ def main(argv=None) -> int:
                          'states. The rung a never-seen event needs: the '
                          'window ends in November and has no Boxing Day in '
                          'it, so nothing measured can price one')
-    ap.add_argument('--rrp-guess', action='store_true',
-                    help='where the plan has no RRP, take the highest of '
-                         'whatever other prices the line quotes')
+    ap.add_argument('--no-rrp-guess', dest='rrp_guess',
+                    action='store_false',
+                    help='where the plan has no RRP, stop rather than '
+                         'take the highest of whatever other prices the '
+                         'line quotes')
     ap.add_argument('--sheet-levels', action='store_true',
                     help='for a code the product master does not have, take Div 3 / '
                          'Div 1 / Biz off the sheet\u2019s own chain')
