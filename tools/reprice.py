@@ -3666,6 +3666,11 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     # in the forecast, which is the worst failure this model can have.
     has_base = bool(planned.get('priced', True))
     no_base = 0
+    # **Why** each one came out blank, not only how many. A blank is the
+    # end of a ladder and the rung it fell off is the thing to fix; a
+    # count says only that something is wrong somewhere.
+    blank_why = collections.Counter()
+    blank_who: dict = {}
     if not has_base:
         say('\n  the sheet carries no price for this month, so there is '
             'no baseline and no fallback: a material nothing can price '
@@ -3715,6 +3720,18 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             # there is no price for this material this month. Counted and
             # reported, never emitted as a nought.
             no_base += 1
+            lv0 = levels.get(PM.code_norm(code)) or {}
+            why0 = ('; '.join(where) if where else 'no reason given')
+            why0 += (' | list price: '
+                     + ('yes' if rrp_at(code) else 'NONE'))
+            why0 += (' | own ASP: '
+                     + ('yes' if hist.asp(PM.code_norm(code)) else 'NONE'))
+            why0 += ' | levels: ' + (', '.join(
+                f'{x}={lv0[x]}' for x in
+                ('range', 'mgroup', 'div3', 'div1') if lv0.get(x))
+                or 'NONE')
+            blank_why[why0] += 1
+            blank_who.setdefault(why0, []).append(code)
             continue
         how[kind] += 1
         # The nearest SKU is named on the row, not only in the prose, so a
@@ -3824,9 +3841,13 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             f'p50 {mid(cut) * 100:>7.1f}%   p75 '
             f'{cut[len(cut) * 3 // 4] * 100:>7.1f}%')
     if no_base:
-        say(f'  {no_base:,} material(s) have no price this month: nothing '
-            'in the window or its groups could answer, and the sheet '
-            'carries no price to fall back on')
+        say(f'\n  {no_base:,} material(s) have no price this month. Why, '
+            'and a few of each:')
+        for why0, cnt in blank_why.most_common(6):
+            say(f'    {cnt:>5,}  {why0[:150]}')
+            say(f'           {", ".join(blank_who[why0][:4])}')
+        if len(blank_why) > 6:
+            say(f'    ... and {len(blank_why) - 6:,} more kind(s)')
 
     if blind and RUNG:
         # Products, not days: a product counts once for every rung it took
