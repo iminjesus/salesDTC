@@ -49,6 +49,11 @@ def main(argv=None) -> int:
     ap.add_argument('--folder', default='rawdata')
     ap.add_argument('--plan', nargs='+', default=list(PM.PLAN_STEMS))
     ap.add_argument('--gscm', default='gscm', metavar='STEM')
+    ap.add_argument('--keep-clearance', dest='clearance',
+                    action='store_false',
+                    help='leave past clearances in the window for both '
+                         'months - the one path by which the month being '
+                         'priced can change what the window says')
     ap.add_argument('--floor', type=float, default=30.0, metavar='PCT')
     ap.add_argument('--out', default='', metavar='FILE',
                     help='the per-material rows, where a summary is not '
@@ -67,7 +72,7 @@ def main(argv=None) -> int:
         runs[ym] = RP.reprice(
             folder, (2000 + ym // 100) * 100 + ym % 100, args.back,
             args.plan, say=print, history_to=hto, gscm=args.gscm,
-            price_unplanned=True,
+            price_unplanned=True, clearance=args.clearance,
             floor=(args.floor / 100.0 if args.floor else None))
 
     a, b = runs[args.a], runs[args.b]

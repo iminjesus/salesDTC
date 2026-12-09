@@ -194,6 +194,14 @@ def main(argv=None) -> int:
                          'states. The rung a never-seen event needs: the '
                          'window ends in November and has no Boxing Day in '
                          'it, so nothing measured can price one')
+    ap.add_argument('--keep-clearance', dest='clearance',
+                    action='store_false',
+                    help='leave a product\u2019s past clearances in the '
+                         'window even where the month being priced runs '
+                         'none. On by default, the window loses them - '
+                         'which is the one way the month\u2019s own plan '
+                         'reaches the discount under --blind, and so the '
+                         'one thing that can make two months differ')
     ap.add_argument('--rrp-guess', action='store_true',
                     help='where the plan has no RRP, take the highest of '
                          'whatever other prices the line quotes instead '
@@ -291,6 +299,7 @@ def main(argv=None) -> int:
                   gscm=stem,
                   sheet_levels=args.sheet_levels,
                   rrp_guess=args.rrp_guess,
+                  clearance=args.clearance,
                   use_mgroup=args.use_mgroup, words=args.words,
                   clean_quiet=args.clean_quiet,
                   plan_gifts=args.plan_gifts,
