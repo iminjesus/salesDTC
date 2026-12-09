@@ -274,6 +274,84 @@ def rrp_of(plan, code: str, since=None, strict: bool = True):
     return collections.Counter(tops).most_common(1)[0][0]
 
 
+# The monthly price list, one column a month: `Price_2701` and so on.
+# It is a **fallback** for the list price and nothing else. The promotion
+# plan is where the list price comes from; this fills in the products the
+# plan does not quote, which otherwise get no price at all because there
+# is nothing to multiply the group's rate by.
+PRICE_STEMS = ('zrcos', 'price_list', 'pricelist')
+PRICE_KEYS = ('Material', 'Item', 'SKU', 'Material Code', 'Product Number')
+
+
+def price_list(folder: Path, ym: int, say=print) -> dict:
+    """{code: list price} for one month, out of the monthly price file.
+
+    A selling price, not an RRP, and taken as it stands. One row a
+    material a condition, so a material is in it several times; the
+    highest of its rows is the one nothing is off.
+    """
+    f = pick_file(folder, *PRICE_STEMS)
+    if f is None:
+        return {}
+    try:
+        rows, _ = read_any(f)
+    except (ValueError, OSError) as e:
+        say(f'  ! {f.name} could not be read: {e}')
+        return {}
+    if not rows:
+        return {}
+    head = [h.strip() for h in rows[0]]
+    k = find(head, *PRICE_KEYS)
+    want = ym % 10000
+    at = find(head, f'Price_{want}', f'Price {want}', f'{want}')
+    took = want
+    if k is not None and at is None:
+        # The file starts at January and December is being priced. A
+        # list price is a standing price - it does not change because
+        # the month did - so the nearest month in the file stands in,
+        # the next one first. Said out loud: a borrowed column is a
+        # thing to know about, not to discover later.
+        have = {}
+        for i, h in enumerate(head):
+            m = re.fullmatch(r'\s*(?:price)?\s*[_ ]?\s*(\d{4})\s*',
+                             h or '', re.I)
+            if m:
+                have[int(m.group(1))] = i
+        if have:
+            took = min(have, key=lambda m: (m < want, abs(m - want)))
+            at = have[took]
+            say(f'  {f.name} has no Price_{want}; using Price_{took}, '
+                'the nearest month it carries - a list price stands '
+                'until it is changed')
+    if k is None or at is None:
+        say(f'  ! {f.name} has no material column or no '
+            f'Price_{want} column - it has: '
+            + ', '.join(h for h in head if h)[:120])
+        return {}
+    seen: dict = {}
+    for r in rows[1:]:
+        if k >= len(r) or at >= len(r):
+            continue
+        code = PM.code_norm(str(r[k]).strip())
+        v = parse_number(r[at])
+        if not code or not v or v <= 0:
+            continue
+        seen.setdefault(code, []).append(v)
+    out = {code: max(vals) for code, vals in seen.items()}
+    say(f'  the monthly price list: {f.name}, Price_{took}, '
+        f'{len(out):,} material(s) - a fallback list price where the '
+        'promotion plan quotes none')
+    return out
+
+
+def rrp_source(plan, code: str, since=None) -> str:
+    """Which source `rrp_of` took the list price from."""
+    cands, _ = plan.candidates(PM.code_norm(code))
+    if any((c['prices'].get('RRP') or 0) > 0 for c in cands):
+        return "the plan\u2019s RRP"
+    return 'nothing'
+
+
 class History:
     """What each product went out at, split by the campaign it went out under.
 
