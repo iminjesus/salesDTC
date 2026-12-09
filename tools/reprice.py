@@ -3146,25 +3146,47 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             say(f'  ! {gp.name} has no product code and material group I '
                 f'recognise - columns are: {", ".join(head) or "unreadable"}')
 
-    # The GSCM sheet carries the material group itself now, and it wins.
-    # It is the list of what is being priced this month, so a product that
-    # is on it is covered by construction - which a separate master cannot
-    # promise for a code that is new this month and in nobody's file yet.
-    if use_mgroup:
-        got, groups = 0, set()
-        for code, it in (planned.get('items') or {}).items():
-            ch = it.get('chain') or ()
+    # **The sheet's own chain fills every level, not only the material
+    # group.** Div 3 and Div 1 came from the product master alone, and the
+    # master does not know every code the sheet plans: a product missing
+    # from it had no Div 3 and no Div 1, so the borrowing ladder had only
+    # its range and its material group to try and fell through to nothing
+    # where neither could answer. The sheet carries Biz, Div 1, Div 2,
+    # Div 3 and Material group on every row it plans, which is the whole
+    # ladder, and a product on the sheet is on it by construction.
+    #
+    # The master still wins where it has a value - it is the maintained
+    # source - and the sheet fills what it leaves blank. The material
+    # group is the exception: only the sheet has it, so only the sheet
+    # sets it, and it overrides the group file.
+    LINKS = (('biz', 0), ('div1', 1), ('div2', 2), ('div3', 3))
+    filled = collections.Counter()
+    groups = set()
+    for code, it in (planned.get('items') or {}).items():
+        ch = it.get('chain') or ()
+        k = PM.code_norm(code)
+        lv = levels.setdefault(k, {})
+        for name, at in LINKS:
+            v = (ch[at].strip() if len(ch) > at else '')
+            if v and not (lv.get(name) or '').strip():
+                lv[name] = v
+                filled[name] += 1
+        if use_mgroup:
             g = (ch[4].strip() if len(ch) > 4 else '')
-            if not g:
-                continue
-            levels.setdefault(PM.code_norm(code), {})['mgroup'] = g
-            groups.add(g.upper())
-            got += 1
-        if got:
-            mg_read = True
-            say(f'  material groups: {gf.name}, {got:,} product(s) in '
-                f'{len(groups):,} group(s) - the sheet\u2019s own column, '
-                'which overrides the group file')
+            if g:
+                lv['mgroup'] = g
+                groups.add(g.upper())
+                filled['mgroup'] += 1
+    if filled.get('mgroup'):
+        mg_read = True
+        say(f'  material groups: {gf.name}, {filled["mgroup"]:,} '
+            f'product(s) in {len(groups):,} group(s) - the sheet\u2019s '
+            'own column, which overrides the group file')
+    rest = [f'{n:,} {k}' for k, n in filled.most_common()
+            if k != 'mgroup']
+    if rest:
+        say(f'  the sheet also filled levels the product master does not '
+            f'have: {", ".join(rest)}')
 
     # A clearance is a shelf being emptied, not a sale being run, and a
     # window that averages one in carries a run-out forward into a month
@@ -3370,6 +3392,24 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
         if c not in rrp_cache:
             rrp_cache[c] = rrp_of(plan, c, since)
         return rrp_cache[c]
+
+    # **No list price, no price.** The whole model is the list price
+    # times what the group fetches, so a product the promotion plan does
+    # not quote cannot be priced at all - not by its range, not by its
+    # material group, not by anything. It is not a thin history, it is a
+    # missing multiplicand, and it is the one shortfall that cannot be
+    # fixed by borrowing. Counted here, before anything is priced, so
+    # the number is known rather than inferred from the blanks.
+    no_rrp = [c for c in planned['items'] if not rrp_at(c)]
+    if no_rrp:
+        say(f'\n  ! {len(no_rrp):,} of {len(planned["items"]):,} '
+            f'material(s) have no list price in the promotion plan, so '
+            'they cannot be priced:')
+        say('    ' + ', '.join(sorted(no_rrp)[:10])
+            + (f' ... and {len(no_rrp) - 10:,} more'
+               if len(no_rrp) > 10 else ''))
+        say('    the price is the list price times what the group '
+            'fetches; with no list price there is nothing to multiply')
 
     moved = 0
     for code in planned['items']:
