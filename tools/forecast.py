@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan_price as PP                                        # noqa: E402
 import promo_match as PM                                       # noqa: E402
 import reprice as RP                                           # noqa: E402
-from rawdata import pick_series                                # noqa: E402
+from rawdata import norm_stem, pick_series                     # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIPPED: list = []
@@ -69,17 +69,33 @@ def one_sheet(folder: Path, months, stem: str, say=print) -> str:
     """
     if stem and stem.lower() != 'gscm':
         return stem
-    best, score = None, -1
+    first = MON[(months[0] % 100) - 1].lower() if months else ''
+    rank = []
     for f in pick_series(folder, 'gscm'):
         got = {m % 100 for m in PP.months_in(f)}
         n = sum(1 for ym in months if ym % 100 in got)
-        if n > score:
-            best, score = f, n
-    if best is None or score <= 0:
+        # A tie on coverage is the normal case, not the odd one: a year
+        # plan carries all twelve months and so answers for every month
+        # asked. Breaking it on whichever file came first put a whole
+        # other sheet's material list into the forecast - its SKUs, and
+        # its own prices through the `kept` rung. **The name decides**:
+        # the sheet named for the first month asked for is the sheet
+        # that month belongs to, which is the same rule `pick_month`
+        # uses one month at a time.
+        named = first and first in norm_stem(f.stem)
+        rank.append((n, 1 if named else 0, f))
+    rank.sort(key=lambda t: (t[0], t[1]), reverse=True)
+    if not rank or rank[0][0] <= 0:
         return stem or 'gscm'
+    score, _, best = rank[0]
     say(f'  reading every month from {best.name} - it answers for '
-        f'{score} of the {len(months)} month(s) asked for. --gscm '
-        'names another')
+        f'{score} of the {len(months)} month(s) asked for')
+    others = [f'{f.name} ({n}/{len(months)})' for n, _, f in rank[1:]]
+    if others:
+        say(f'    not: {", ".join(others[:4])}'
+            + (f' ... and {len(others) - 4:,} more' if len(others) > 4
+               else '')
+            + '. --gscm names another')
     return best.stem
 
 
