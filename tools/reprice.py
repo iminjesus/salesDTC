@@ -300,7 +300,8 @@ def price_list(folder: Path, ym: int, say=print) -> dict:
         # thing to know about, not to discover later.
         have = {}
         for i, h in enumerate(head):
-            m = re.fullmatch(r'(?:price[_ ]?)?(\d{4})', key_norm(h) or '')
+            m = re.fullmatch(r'\s*(?:price)?\s*[_ ]?\s*(\d{4})\s*',
+                             h or '', re.I)
             if m:
                 have[int(m.group(1))] = i
         if have:
