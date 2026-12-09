@@ -29,10 +29,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import plan_price as PP                                        # noqa: E402
 import promo_match as PM                                       # noqa: E402
 import reprice as RP                                           # noqa: E402
+from rawdata import pick_series                                # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+SKIPPED: list = []
 MON = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
@@ -89,8 +92,12 @@ def one(folder: Path, ym: int, back: int, plan_stems, mode: str,
                           plan_days=(mode == 'rough'), **kw)
     except SystemExit as e:
         # A month the sheet has no column for is a month not to price, not
-        # a run to lose - the later months are still worth having.
+        # a run to lose - the later months are still worth having. It is
+        # said again at the end, because one line inside seven months of
+        # log is a line nobody sees, and a forecast silently missing six
+        # of its seven months looks exactly like a forecast.
         say(f'  ! {tag(ym)} skipped: {e}')
+        SKIPPED.append((ym, str(e)))
         return None
 
 
@@ -181,6 +188,7 @@ def main(argv=None) -> int:
         if ym in with_plan:
             return 'plan'
         return 'rough' if (ym in rough or all_rough) else 'blind'
+    SKIPPED.clear()
     kept: dict[int, dict] = {}
     say = (lambda *a: None) if args.quiet else print
 
@@ -199,6 +207,28 @@ def main(argv=None) -> int:
                   deep_in=args.deep_in)
         if got:
             kept[ym] = got
+
+    if SKIPPED:
+        print(f'\n{"!" * 70}')
+        print(f'  {len(SKIPPED)} of {len(args.months)} month(s) were NOT '
+              'priced:')
+        for ym, why in SKIPPED:
+            print(f'    {tag(ym):<9} {why}')
+        got = []
+        for f in pick_series(folder, 'gscm'):
+            for m in PP.months_in(f):
+                got.append((m, f.name))
+        if got:
+            print('\n  the gscm sheet(s) in the folder carry these months:')
+            seen = {}
+            for m, name in sorted(got):
+                seen.setdefault(name, []).append(tag(m))
+            for name, ms in seen.items():
+                print(f'    {name}: {", ".join(ms)}')
+            print('\n  a month with no column cannot be priced: there is '
+                  'no list price for it.\n  Add the column to the sheet, '
+                  'or drop the month from --months.')
+        print('!' * 70)
 
     if not kept:
         print('\nno month could be priced - does the GSCM sheet carry them?')
