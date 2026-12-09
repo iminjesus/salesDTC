@@ -3172,71 +3172,35 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             say(f'  ! {gp.name} has no product code and material group I '
                 f'recognise - columns are: {", ".join(head) or "unreadable"}')
 
-    # **The sheet's own chain fills every level, not only the material
-    # group.** Div 3 and Div 1 came from the product master alone, and the
-    # master does not know every code the sheet plans: a product missing
-    # from it had no Div 3 and no Div 1, so the borrowing ladder had only
-    # its range and its material group to try and fell through to nothing
-    # where neither could answer. The sheet carries Biz, Div 1, Div 2,
-    # Div 3 and Material group on every row it plans, which is the whole
-    # ladder, and a product on the sheet is on it by construction.
+    # The GSCM sheet carries the material group itself, and it wins for
+    # that one level: it is the list of what is being priced this month,
+    # so a product on it is covered by construction, which a separate
+    # master cannot promise for a code that is new this month.
     #
-    # The master still wins where it has a value - it is the maintained
-    # source - and the sheet fills what it leaves blank. The material
-    # group is the exception: only the sheet has it, so only the sheet
-    # sets it, and it overrides the group file.
-    LINKS = (('biz', 0), ('div1', 1), ('div2', 2), ('div3', 3))
-    # What the master already calls each level, so a name the sheet
-    # brings that the master never used can be told apart. The two files
-    # are maintained separately and nothing makes them agree on spelling:
-    # if the sheet says `DA` where the master says `Digital Appliance`,
-    # filling from the sheet does not join a product to its division, it
-    # founds a second division of one. A rate borrowed from a bucket of
-    # one is not a rate, and it is the kind of break that shows up only
-    # as prices that look a bit wrong.
-    known = {name: {(v.get(name) or '').strip().upper()
-                    for v in levels.values() if (v.get(name) or '').strip()}
-             for name, _ in LINKS}
-    fresh: dict = {name: set() for name, _ in LINKS}
-    filled = collections.Counter()
-    groups = set()
-    for code, it in (planned.get('items') or {}).items():
-        ch = it.get('chain') or ()
-        k = PM.code_norm(code)
-        lv = levels.setdefault(k, {})
-        for name, at in LINKS:
-            v = (ch[at].strip() if len(ch) > at else '')
-            if v and not (lv.get(name) or '').strip():
-                lv[name] = v
-                filled[name] += 1
-                if v.upper() not in known[name]:
-                    fresh[name].add(v)
-        if use_mgroup:
+    # **Only that level.** Div 3, Div 1 and Biz stay the product
+    # master's. Filling those from the sheet too was tried and taken
+    # straight back out: the two files are maintained apart and nothing
+    # makes them agree on spelling, so a sheet that says `DA` where the
+    # master says `Digital Appliance` does not join a product to its
+    # division, it founds a second division of one - and a rate borrowed
+    # from a bucket of one is not a rate. Every measurement behind this
+    # model was made on master-only levels, and changing what the ladder
+    # borrows from is not a change to make unmeasured.
+    if use_mgroup:
+        got, groups = 0, set()
+        for code, it in (planned.get('items') or {}).items():
+            ch = it.get('chain') or ()
             g = (ch[4].strip() if len(ch) > 4 else '')
-            if g:
-                lv['mgroup'] = g
-                groups.add(g.upper())
-                filled['mgroup'] += 1
-    if filled.get('mgroup'):
-        mg_read = True
-        say(f'  material groups: {gf.name}, {filled["mgroup"]:,} '
-            f'product(s) in {len(groups):,} group(s) - the sheet\u2019s '
-            'own column, which overrides the group file')
-    rest = [f'{n:,} {k}' for k, n in filled.most_common()
-            if k != 'mgroup']
-    if rest:
-        say(f'  the sheet also filled levels the product master does not '
-            f'have: {", ".join(rest)}')
-    odd = {k: v for k, v in fresh.items() if v}
-    if odd:
-        say('  ! and some of those names are ones the master never uses, '
-            'so they are\n    new groups rather than the existing ones - '
-            'a product filled this way\n    borrows from a bucket that '
-            'may hold only itself:')
-        for name, vals in odd.items():
-            say(f'    {name:<6} {", ".join(sorted(vals)[:8])}'
-                + (f' ... and {len(vals) - 8:,} more' if len(vals) > 8
-                   else ''))
+            if not g:
+                continue
+            levels.setdefault(PM.code_norm(code), {})['mgroup'] = g
+            groups.add(g.upper())
+            got += 1
+        if got:
+            mg_read = True
+            say(f'  material groups: {gf.name}, {got:,} product(s) in '
+                f'{len(groups):,} group(s) - the sheet\u2019s own column, '
+                'which overrides the group file')
 
     # A clearance is a shelf being emptied, not a sale being run, and a
     # window that averages one in carries a run-out forward into a month
