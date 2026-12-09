@@ -1472,6 +1472,22 @@ def read_history(folder: Path, plan, canon, months: list, levels: dict,
     if not files:
         say('  no order export for ' + ', '.join(str(m) for m in months))
         return h
+    # **The same list price the forecast will multiply by.** This is
+    # the denominator of every discount the window yields: a line's
+    # discount is 1 - amt / (qty x rrp). The forecast then multiplies
+    # its own list price by one minus that, so
+    #
+    #     price = realised ASP x (list used to price / list used here)
+    #
+    # and where those two lists differ every price in the book is out
+    # by their ratio - multiplicatively, uniformly, with nothing on the
+    # page to say so. They differed: `rrp_of` grew a `since` so the
+    # vote runs over the window rather than over every line the plan
+    # files have ever held, and only the pricing call was given it.
+    # Dropping a new month's plan into the folder is exactly what makes
+    # the two votes disagree, because its lines are inside the window
+    # and are a few among years outside it.
+    since = month_days(months[0])[0] if months else None
     rrp_cache: dict = {}
     lines = used = 0
     for path in sorted(files):
@@ -1501,7 +1517,7 @@ def read_history(folder: Path, plan, canon, months: list, levels: dict,
             sku = cell(r, col['sku'])
             code = PM.code_norm(sku)
             if code not in rrp_cache:
-                rrp_cache[code] = rrp_of(plan, sku)
+                rrp_cache[code] = rrp_of(plan, sku, since)
             h.add(code, levels.get(code, {}),
                   campaign_at(plan, canon, code, day), qty, amt,
                   rrp_cache[code], day)
