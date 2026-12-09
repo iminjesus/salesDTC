@@ -1083,6 +1083,7 @@ def plan_cover(plan, months, ym, say=print) -> float:
 
 
 def read_history(folder: Path, plan, canon, months: list, levels: dict,
+                 plan_gifts: bool = False,
                  say=print, half: float = 0.0, source: str = 'auto',
                  want_days: bool = True, pooled: bool = True,
                  by_units: bool = True, skip=None,
@@ -1115,7 +1116,7 @@ def read_history(folder: Path, plan, canon, months: list, levels: dict,
     if source != 'orders':
         want = set(months)
         rows = DTC.read(folder, want, say=say) if DTC.files(folder) else []
-        if rows and clean_quiet:
+        if rows and (clean_quiet or plan_gifts):
             mine: dict = {}
             for r in plan.rows:
                 mine.setdefault(PM.code_norm(r.get('code') or ''),
@@ -1241,7 +1242,7 @@ def read_history(folder: Path, plan, canon, months: list, levels: dict,
                       # whatever the flags say. This is the other kind
                       # of gift-day line: one that was paid for on a
                       # day the product was also being given away.
-                      gift=(clean_quiet
+                      gift=((clean_quiet or plan_gifts)
                             and r['day'] in h.gift_days.get(code, ())),
                       bare=((r['day'] is not None and r['amt'] > 0
                              and not offer_on(live, code, r['day'],
@@ -2428,7 +2429,8 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
               new_from: str = 'sheet', quote_first: bool = False,
               clean_quiet: bool = False, trim_in=None,
               words: bool = False, blind=None,
-              quote_new: bool = False, plan_days: bool = False):
+              quote_new: bool = False, plan_days: bool = False,
+              plan_gifts: bool = False):
     """One material's re-priced month, and how it was arrived at.
 
     The month is walked a day at a time because a campaign covers days, not
@@ -2714,10 +2716,6 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
         # a month with no promotion is the one thing certainly untrue.
         # So a day the plan puts a campaign or money on is priced off the
         # plan, and every other day takes the blended rate.
-        speaks = bool(camp) or bool(live)
-        if blind and not (plan_days and speaks):
-            return blended('the plan is blank')
-
         # A day the plan gives this product away. Not an offer like the
         # others: the unit leaves at nil, and the only question is what
         # share of the day's units were gifts rather than sales.
@@ -2727,7 +2725,15 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
         # 86 - the window had no gift day for it to read, so the model
         # had no way to know it was being given away. The plan says so,
         # by date, and that is the whole of what is needed.
-        if clean_quiet and day is not None \
+        #
+        # **This sits above the blind return on purpose.** `--blind`
+        # refuses the plan's estimate of a discount *rate*, and is right
+        # to: a rate is a guess about take-up. A gift day is not a guess
+        # about anything - it is the plan stating that units go out at
+        # nil on named dates - and it is the one thing no window can
+        # know, because a gift that has no precedent leaves no trace to
+        # read. Refusing it is how November was missed.
+        if (clean_quiet or plan_gifts) and day is not None \
                 and day in (hist.gift_days.get(k) or ()):
             d = hist.given(('sku', k))
             if d is not None:
@@ -2742,7 +2748,13 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
             # is no share to read. A gift is nil by definition, and nil
             # is a far better answer than the ordinary price: it is the
             # one thing the plan states outright.
-            return 'off', 1.0, 'the plan gives it away, and nothing in the window has'
+            note('the plan gives it away')
+            return ('off', 1.0,
+                    'the plan gives it away, and nothing in the window has')
+
+        speaks = bool(camp) or bool(live)
+        if blind and not (plan_days and speaks):
+            return blended('the plan is blank')
         if in_scope and not (plan_days and not live):
             # Under `--plan-days` the no-offer rung is skipped: it is the
             # price of a day nothing was running, and this day is only
@@ -2995,7 +3007,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             floor=None, ceil=None, trim_in=(), learn=None,
             use_mgroup: bool = True,
             history_to: int | None = None,
-            plan_days: bool = False) -> dict:
+            plan_days: bool = False,
+            plan_gifts: bool = False) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3192,6 +3205,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
         f'{MONTHS[(months[0] % 100) - 1]} .. '
         f'{MONTHS[(months[-1] % 100) - 1]}:')
     hist = read_history(folder, plan, canon, months, levels, say=say,
+                        plan_gifts=plan_gifts,
                         half=decay, source=source, want_days=True,
                         pooled=pooled, by_units=by_units, skip=skip,
                         gifts_in=gifts_in,
@@ -3400,7 +3414,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             price, kind, rrp, promo, where = price_for(
                 code, plan, canon, hist, levels, days, it['aud'],
                 scope=scope, rrp_at=rrp_at, new_cap=new_cap,
-                plan_days=plan_days,
+                plan_days=plan_days, plan_gifts=plan_gifts,
                 flat_days=flat_days, by_units=by_units,
                 plan_mix=plan_mix,
                 new_from=new_from, quote_first=model == 'quote',
@@ -4523,6 +4537,15 @@ def main() -> int:
                          'is a launch, the blend has nothing to blend, '
                          'and the quote is the one thing known about it '
                          'in advance')
+    ap.add_argument('--gift-days', dest='plan_gifts',
+                    action='store_true',
+                    help='read the plan\u2019s gift days even under '
+                         '--blind. A GWP is not an estimate of a discount '
+                         'rate - it is the plan naming the dates units go '
+                         'out at nil - and it is the one thing no window '
+                         'can know, because a gift with no precedent '
+                         'leaves nothing to read. Off until measured: it '
+                         'prices a gift day at nil, which is a large move')
     ap.add_argument('--plan-days', action='store_true',
                     help='read the plan on the days it actually says '
                          'something and nowhere else: a day it names a '
@@ -4730,6 +4753,7 @@ def main() -> int:
                   blind=args.blind, gifts_in=args.gifts_in,
                   use_mgroup=args.use_mgroup,
                   plan_days=args.plan_days,
+                  plan_gifts=args.plan_gifts,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,

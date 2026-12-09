@@ -352,6 +352,8 @@ def split_entry(entry: str, shared: dict):
             over['blind'] = None
         elif key == 'blind':
             over['blind'] = val.strip() or 'sku'
+        elif key in ('giftdays', 'gift-days', 'gwp'):
+            over['plan_gifts'] = True
         elif key in ('plandays', 'plan-days'):
             over['plan_days'] = True
         elif key in ('nomgroup', 'no-mgroup'):
@@ -381,7 +383,8 @@ def split_entry(entry: str, shared: dict):
                              'band, nodeals, novouch, floor, ceil, '
                              'trimin, learn, back, decay, words, '
                              'vote, blind, gifts, nogifts, noblind, '
-                             'quotenew, mgroup, nomgroup, plandays)')
+                             'quotenew, mgroup, nomgroup, plandays, '
+                             'giftdays)')
     return name, over
 
 
@@ -475,6 +478,10 @@ def main() -> int:
     ap.add_argument('--plan', nargs='+', default=list(PM.PLAN_STEMS),
                     metavar='STEM',
                     help='the promotion plan the re-price needs')
+    ap.add_argument('--gift-days', dest='plan_gifts',
+                    action='store_true',
+                    help='read the plan\u2019s gift days even under '
+                         '--blind')
     ap.add_argument('--plan-days', action='store_true',
                     help='read the plan on the days it says something and '
                          'nowhere else; every other day takes the blended '
@@ -606,6 +613,7 @@ def main() -> int:
               'quote_new': args.quote_new,
               'use_mgroup': args.use_mgroup,
               'plan_days': args.plan_days,
+              'plan_gifts': args.plan_gifts,
               'pooled': args.pooled,
               'grace': args.grace,
               'band': __import__('reprice').band_of(args.band),
