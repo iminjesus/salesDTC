@@ -3093,7 +3093,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             deep_plan: float = 0.0,
             deep_takeup: float = 1.0, deep_in=(),
             price_unplanned: bool = False,
-            gscm: str = 'gscm') -> dict:
+            gscm: str = 'gscm',
+            sheet_levels: bool = False) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3186,14 +3187,30 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     # from a bucket of one is not a rate. Every measurement behind this
     # model was made on master-only levels, and changing what the ladder
     # borrows from is not a change to make unmeasured.
+    # `--sheet-levels` fills Div 3 / Div 1 / Biz from the sheet as well,
+    # and **only for a code the master does not have at all**. It is off,
+    # because every measurement behind this model was made without it and
+    # a rung is not a thing to change unmeasured. It is here because the
+    # alternative for such a code is no price: with no master levels the
+    # ladder has only its range and its material group, and where neither
+    # can answer the product falls out of the forecast.
+    sheet_lv = collections.Counter()
     if use_mgroup:
         got, groups = 0, set()
         for code, it in (planned.get('items') or {}).items():
             ch = it.get('chain') or ()
+            k = PM.code_norm(code)
+            if sheet_levels and not (levels.get(k) or {}):
+                for name, at in (('biz', 0), ('div1', 1),
+                                 ('div2', 2), ('div3', 3)):
+                    v = (ch[at].strip() if len(ch) > at else '')
+                    if v:
+                        levels.setdefault(k, {})[name] = v
+                        sheet_lv[name] += 1
             g = (ch[4].strip() if len(ch) > 4 else '')
             if not g:
                 continue
-            levels.setdefault(PM.code_norm(code), {})['mgroup'] = g
+            levels.setdefault(k, {})['mgroup'] = g
             groups.add(g.upper())
             got += 1
         if got:
@@ -3201,6 +3218,11 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             say(f'  material groups: {gf.name}, {got:,} product(s) in '
                 f'{len(groups):,} group(s) - the sheet\u2019s own column, '
                 'which overrides the group file')
+        if sheet_lv:
+            say('  --sheet-levels: '
+                + ', '.join(f'{v:,} {k}' for k, v in sheet_lv.most_common())
+                + ' filled from the sheet, for codes the product master '
+                  'does not have at all')
 
     # A clearance is a shelf being emptied, not a sale being run, and a
     # window that averages one in carries a run-out forward into a month
@@ -4740,6 +4762,13 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
+    ap.add_argument('--sheet-levels', action='store_true',
+                    help='for a code the product master does not have at '
+                         'all, take Div 3 / Div 1 / Biz off the GSCM '
+                         'sheet\u2019s own chain so the ladder has '
+                         'somewhere to borrow from. Off: it changes what '
+                         'the ladder borrows from, and nothing behind '
+                         'this model was measured with it on')
     ap.add_argument('--gscm', default='gscm', metavar='STEM',
                     help='which GSCM sheet to read, by the start of its '
                          'file name - `--gscm gscm_dec` pins every month '
@@ -4990,7 +5019,7 @@ def main() -> int:
                   deep_takeup=args.deep_takeup / 100.0,
                   deep_in=args.deep_in,
                   price_unplanned=args.price_unplanned,
-                  gscm=args.gscm,
+                  gscm=args.gscm, sheet_levels=args.sheet_levels,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,

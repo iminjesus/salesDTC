@@ -173,6 +173,9 @@ def main(argv=None) -> int:
                          'states. The rung a never-seen event needs: the '
                          'window ends in November and has no Boxing Day in '
                          'it, so nothing measured can price one')
+    ap.add_argument('--sheet-levels', action='store_true',
+                    help='for a code the product master does not have, take Div 3 / '
+                         'Div 1 / Biz off the sheet\u2019s own chain')
     ap.add_argument('--gscm', default='gscm', metavar='STEM',
                     help='which GSCM sheet to read, by the start of its '
                          'file name - `--gscm gscm_dec` pins every month '
@@ -260,6 +263,7 @@ def main(argv=None) -> int:
                   model=args.model,
                   price_unplanned=args.price_unplanned,
                   gscm=stem,
+                  sheet_levels=args.sheet_levels,
                   use_mgroup=args.use_mgroup, words=args.words,
                   clean_quiet=args.clean_quiet,
                   plan_gifts=args.plan_gifts,
