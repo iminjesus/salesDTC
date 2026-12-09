@@ -217,7 +217,7 @@ def campaign_at(plan, canon, code: str, day) -> str:
             or ('(nationwide)' if nat else NO_CAMP))
 
 
-def rrp_of(plan, code: str, since=None):
+def rrp_of(plan, code: str, since=None, strict: bool = True):
     """The list price the plan quotes for a product.
 
     The RRP column where there is one, and the plan has several price columns
@@ -253,6 +253,17 @@ def rrp_of(plan, code: str, since=None):
              if (c['prices'].get('RRP') or 0) > 0]
     if named:
         return collections.Counter(named).most_common(1)[0][0]
+    # **No guessing past here.** Where the plan has no RRP this used to
+    # take the highest of every other price the line quotes - S.COM,
+    # T1, a promo price - on the reasoning that the list price is the
+    # one nothing is off. The reasoning holds only while every one of
+    # those columns is a retail price, and where one is not the list
+    # price comes out high and every price off it comes out high with
+    # it, book-wide, with nothing on the page to say so. A product
+    # has one list price; where the plan does not carry it, the
+    # monthly price list does, and that is the place to look.
+    if strict:
+        return None
     tops = [max(v for v in c['prices'].values() if v and v > 0)
             for c in cands if any(v and v > 0 for v in c['prices'].values())]
     if not tops:
@@ -351,9 +362,7 @@ def rrp_source(plan, code: str, since=None) -> str:
         if live:
             cands = live
     if any((c['prices'].get('RRP') or 0) > 0 for c in cands):
-        return 'RRP'
-    if any(any(v and v > 0 for v in c['prices'].values()) for c in cands):
-        return 'the highest price the line quotes'
+        return "the plan\u2019s RRP"
     return 'nothing'
 
 
@@ -3165,7 +3174,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             deep_takeup: float = 1.0, deep_in=(),
             price_unplanned: bool = False,
             gscm: str = 'gscm',
-            sheet_levels: bool = False) -> dict:
+            sheet_levels: bool = False,
+            rrp_guess: bool = False) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3500,7 +3510,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
 
     def rrp_at(c):
         if c not in rrp_cache:
-            got = rrp_of(plan, c, since)
+            got = rrp_of(plan, c, since, strict=not rrp_guess)
             if not got:
                 got = spare.get(PM.code_norm(c))
                 if got:
@@ -3519,7 +3529,9 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     by_src: dict = {}
     for c in planned['items']:
         got = rrp_at(c)
-        where = rrp_source(plan, c, since) if got else 'nothing'
+        where = (rrp_source(plan, c, since) if got else 'nothing')
+        if got and c in spare_used:
+            where = 'the monthly price list'
         src[where] += 1
         if got:
             by_src.setdefault(where, []).append(got)
@@ -3529,10 +3541,9 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
         mid = f', median {vals[len(vals) // 2]:,.0f}' if vals else ''
         say(f'    {where:<36}{cnt:>6,}{mid}')
     if src.get('the highest price the line quotes'):
-        say('    ! that second row is a guess. Where the plan has no RRP '
-            'column the\n      highest price on the line stands in, and '
-            'if any of those columns is\n      not a retail price every '
-            'price off it is too high by the same share')
+        say('    ! that row is a guess - the highest of whatever columns '
+            'the line has.\n      Drop --rrp-guess and it comes off the '
+            'monthly price list instead')
 
     no_rrp = [c for c in planned['items'] if not rrp_at(c)]
     if spare_used:
@@ -4845,6 +4856,12 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
+    ap.add_argument('--rrp-guess', action='store_true',
+                    help='where the promotion plan has no RRP, take the '
+                         'highest of whatever other prices the line '
+                         'quotes. Off: a product has one list price, and '
+                         'where the plan does not carry it the monthly '
+                         'price list does')
     ap.add_argument('--sheet-levels', action='store_true',
                     help='for a code the product master does not have at '
                          'all, take Div 3 / Div 1 / Biz off the GSCM '
@@ -5103,6 +5120,7 @@ def main() -> int:
                   deep_in=args.deep_in,
                   price_unplanned=args.price_unplanned,
                   gscm=args.gscm, sheet_levels=args.sheet_levels,
+                  rrp_guess=args.rrp_guess,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,
