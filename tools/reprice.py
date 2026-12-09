@@ -3644,6 +3644,25 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                            if len(got) > 12 else ''))
     say(f'\nre-priced {len(out):,} material(s): '
         + ', '.join(f'{n:,} {k}' for k, n in how.most_common()))
+    # The price is the list price times what the group fetches, and a
+    # month that comes out dear did one of two things: took a higher list
+    # price, or a shallower discount. The total says neither. These two
+    # numbers do, and they are the first thing to read against the month
+    # before.
+    cut = sorted((1 - v['price'] / v['rrp']) for v in out.values()
+                 if v.get('rrp'))
+    lst = sorted(v['rrp'] for v in out.values() if v.get('rrp'))
+    if cut:
+        mid = lambda a: a[len(a) // 2]
+        say(f'\n  the level, for reading against another month: median '
+            f'list price {mid(lst):,.0f}, median discount off it '
+            f'{mid(cut) * 100:.1f}%')
+        say(f'  {"":<4}list price   p25 {lst[len(lst) // 4]:>8,.0f}   '
+            f'p50 {mid(lst):>8,.0f}   p75 '
+            f'{lst[len(lst) * 3 // 4]:>8,.0f}')
+        say(f'  {"":<4}discount     p25 {cut[len(cut) // 4] * 100:>7.1f}%   '
+            f'p50 {mid(cut) * 100:>7.1f}%   p75 '
+            f'{cut[len(cut) * 3 // 4] * 100:>7.1f}%')
     if no_base:
         say(f'  {no_base:,} material(s) have no price this month: nothing '
             'in the window or its groups could answer, and the sheet '

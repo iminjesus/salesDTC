@@ -46,6 +46,37 @@ MON = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
 
+def one_sheet(folder: Path, months, stem: str, say=print) -> str:
+    """The one gscm sheet that answers for most of these months.
+
+    A forecast is one run and its months belong on one sheet. Left to
+    itself the picker chooses per month, and the folder holds several
+    sheets that do not carry the same columns: December came off the
+    estimate-price request, which counts a month and does not price it,
+    while January came off the year plan, which prices it. The same
+    material was then blank in one month and carried the sheet's own
+    price in the next, for a reason nothing on the page explained.
+
+    So the sheet is chosen once, by how many of the asked-for months it
+    can answer at all, and its own name is handed back as the stem every
+    month is then read under. `--gscm` overrides it.
+    """
+    if stem and stem.lower() != 'gscm':
+        return stem
+    best, score = None, -1
+    for f in pick_series(folder, 'gscm'):
+        got = {m % 100 for m in PP.months_in(f)}
+        n = sum(1 for ym in months if ym % 100 in got)
+        if n > score:
+            best, score = f, n
+    if best is None or score <= 0:
+        return stem or 'gscm'
+    say(f'  reading every month from {best.name} - it answers for '
+        f'{score} of the {len(months)} month(s) asked for. --gscm '
+        'names another')
+    return best.stem
+
+
 def parse_shift(items) -> dict:
     """`MX=-7.1` -> {'MX': -7.1}. `all=` sets the fallback."""
     out = {}
@@ -201,6 +232,7 @@ def main(argv=None) -> int:
     hto = ((2000 + args.history_to // 100) * 100 + args.history_to % 100
            if args.history_to else None)
     shifts = parse_shift(args.shift)
+    stem = one_sheet(folder, args.months, args.gscm)
     with_plan = set(args.with_plan or ())
     rough = {str(x).strip().lower() for x in (args.rough_plan or ())}
     all_rough = 'all' in rough
@@ -227,7 +259,7 @@ def main(argv=None) -> int:
                   ceil=(args.ceil / 100.0 if args.ceil else None),
                   model=args.model,
                   price_unplanned=args.price_unplanned,
-                  gscm=args.gscm,
+                  gscm=stem,
                   use_mgroup=args.use_mgroup, words=args.words,
                   clean_quiet=args.clean_quiet,
                   plan_gifts=args.plan_gifts,
@@ -284,13 +316,13 @@ def main(argv=None) -> int:
         head.append('Shift %')
     for ym in kept:
         t = tag(ym)
-        head += ([f'{t} price', f'{t} raw', f'{t} qty', f'{t} GSCM',
-                  f'{t} how', f'{t} rung']
+        head += ([f'{t} price', f'{t} raw', f'{t} list', f'{t} qty',
+                  f'{t} GSCM', f'{t} how', f'{t} rung']
                  if args.detail else [f'{t} price'])
     with path.open('w', newline='', encoding='utf-8-sig') as f:
         w = csv.writer(f)
         w.writerow(head)
-        blank = ['', '', '', '', '', ''] if args.detail else ['']
+        blank = ['', '', '', '', '', '', ''] if args.detail else ['']
         for code in sorted(chain):
             pct = shift_for(chain[code], shifts)
             row = [code, *chain[code][:4]]
@@ -305,7 +337,9 @@ def main(argv=None) -> int:
                     row += blank
                     continue
                 price = f"{v['price'] * (1 + pct / 100.0):.2f}"
-                row += ([price, f"{v['price']:.2f}", v['qty'],
+                row += ([price, f"{v['price']:.2f}",
+                         f"{v['rrp']:.2f}" if v.get('rrp') else '',
+                         v['qty'],
                          f"{v['gscm']:.2f}" if v['gscm'] else '',
                          v['how'], v.get('rung', '')]
                         if args.detail else [price])
