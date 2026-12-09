@@ -42,6 +42,12 @@ SKIPPED: list = []
 # different sheets and behave differently for reasons nothing on the page
 # explains. Said per month, in the summary, where it cannot be missed.
 SOURCE: dict = {}
+# Every material the sheet asks about, whether anything could price it or
+# not. The rows used to be built from what came back priced, so a material
+# nothing could answer for had no row at all and simply vanished - and a
+# sheet of 671 rows against a request for 866 looks like a sheet, not like
+# a shortfall. The request is the row set; a price is a cell in it.
+UNIVERSE: dict = {}
 MON = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
@@ -125,6 +131,10 @@ def one(folder: Path, ym: int, back: int, plan_stems, mode: str,
                           say=lambda *a: None)
     if gf is not None:
         SOURCE[ym] = gf.name
+        asked = PP.read_plan(gf, ym, say=lambda *a: None,
+                             keep_unplanned=True)
+        for code, it in ((asked or {}).get('items') or {}).items():
+            UNIVERSE.setdefault(code, (it.get('chain') or []) + [''] * 4)
     kw.pop('blind', None)
     try:
         return RP.reprice(folder, full, back, plan_stems, say=say,
@@ -252,6 +262,7 @@ def main(argv=None) -> int:
         return 'rough' if (ym in rough or all_rough) else 'blind'
     SKIPPED.clear()
     SOURCE.clear()
+    UNIVERSE.clear()
     kept: dict[int, dict] = {}
     say = (lambda *a: None) if args.quiet else print
 
@@ -303,7 +314,7 @@ def main(argv=None) -> int:
     # One row a material, a block of columns a month. A material the sheet
     # does not plan for a given month is blank there rather than nought:
     # it is not being sold that month, and a nought would be read as free.
-    chain: dict[str, list] = {}
+    chain: dict[str, list] = dict(UNIVERSE)
     for out in kept.values():
         for code, v in out.items():
             chain.setdefault(code, (v.get('chain') or []) + [''] * 4)
@@ -395,11 +406,17 @@ def main(argv=None) -> int:
 
     short = {ym: len(chain) - len(out) for ym, out in kept.items()}
     if any(short.values()):
-        print(f'\n  the sheet has {len(chain):,} material(s) in all. A '
+        never = sum(1 for c in chain
+                    if not any(c in out for out in kept.values()))
+        print(f'\n  the sheet asks about {len(chain):,} material(s). A '
               'blank is a month that\n  material could not be priced for '
               '- nothing in the window or its groups\n  could answer, and '
-              'the sheet carries no price to fall back on.\n  `--detail` '
-              'names the rung each priced one took.')
+              'the sheet carries no price to fall back on.')
+        if never:
+            print(f'  {never:,} of them got no price in ANY month. Those '
+                  'are the ones to look at:\n  a list price missing from '
+                  'the promotion plan, or no group with\n  enough history '
+                  'to borrow from. `--detail` names the rung.')
     if shifts:
         print('\n  the level correction applied, by group:')
         for name, pct in sorted(shifts.items()):
