@@ -2662,6 +2662,9 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
         # window happened to have, which is a guess, but it is a guess
         # about the right quantity rather than a confident answer to
         # the wrong question.
+        def note(level):
+            RUNG.setdefault(k, collections.Counter())[level] += 1
+
         def blended(why):
             """What the product fetched across promoted and quiet days alike.
 
@@ -2750,12 +2753,14 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                          else (hist.bare, 'no offer live'))
             d = ask(('sku', k))
             if d is not None:
+                note('its own record')
                 return 'off', d, f'this product, days with {word}'
             for sc, name in ladder[:deep]:
                 if sc[1] is None:
                     continue
                 d = ask(sc)
                 if d is not None:
+                    note(sc[0])
                     return 'off', d, f'{name}, days with {word}'
             a = (hist.offer_asp if live else hist.bare_asp)(k)
             if a:
@@ -2764,12 +2769,14 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                                  + ' days')
         d = hist.discount(('sku', k), camp)
         if d is not None:
+            note('its own record')
             return 'off', d, 'this product, days like these'
         for sc, name in ladder[:deep]:
             if sc[1] is None:
                 continue
             d = hist.lent(sc, camp, by_units)
             if d is not None:
+                note(sc[0])
                 return 'off', d, f'{name}, days like these'
         # Below the realised rungs, two answers for a day whose campaign
         # nobody has a record of: what this product fetches in an ordinary
@@ -2792,7 +2799,9 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
         if words and day is not None:
             w = said(day)
             if w > 0:
-                return 'off', w, 'what the plan says is on, with no record of it'
+                note('what the plan states')
+                return 'off', w, ('what the plan says is on, with no '
+                                  'record of it')
         # A campaign the window has never run falls to the blend, not
         # to what the product fetches in an ordinary month. Under a
         # rough plan that case is the common one - 2027's campaign
