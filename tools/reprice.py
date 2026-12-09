@@ -217,161 +217,61 @@ def campaign_at(plan, canon, code: str, day) -> str:
             or ('(nationwide)' if nat else NO_CAMP))
 
 
-def rrp_of(plan, code: str, since=None, strict: bool = False):
-    """The list price the plan quotes for a product.
+def rrp_of(plan, code: str, since=None, strict: bool = True):
+    """The list price the plan quotes for a product: **the latest one.**
 
-    The RRP column where there is one, and the plan has several price columns
-    that are not it - S.COM_Price, T1_Price, a promo price. Reading those as a
-    list price would put the discount at nought on exactly the products that
-    were discounted, so where there is no RRP the highest price quoted stands
-    in: in a promotion plan, the list price is the one nothing is off.
+    A list price is one number. It does not depend on which six months
+    are being read, and a model that lets it is a model whose prices
+    move when the window does - which is the opposite of the intent,
+    because the window is there to say what was *discounted*, not what
+    was listed.
 
-    Commonest value wins among the lines: the same product is planned many
-    times over, and one mistyped cell should not become the price.
+    So: among the lines that carry an RRP, the one from the **most
+    recently dated** line wins. Where several lines share that date and
+    disagree, the commonest of them does; where nothing is dated at all,
+    the commonest overall. An RRP change is rare, and when it happens
+    the new one is the one in force.
 
-    `since` is the start of the history window, and holds the vote to the
-    lines that reach into it. The plan files carry every campaign they have
-    ever held, so the commonest RRP was the commonest **over all time**, and
-    a price that was in force for a year outvoted the one in force now on a
-    product that has had one price change. Everything else in this module is
-    read over the same six months; the list price was the one figure that
-    was not.
+    This replaces two earlier rules, both of which moved the price:
 
-    A line with no date is kept either way. Undated is not old - it is
-    unsaid - and dropping it would lose the plans that carry no window at
-    all. Where the window leaves nothing, the whole file answers rather than
-    the product losing its price.
+    - the commonest over **every** line the plan files hold, which let a
+      price in force for a year outvote the one in force now;
+    - the commonest over the **window**, which fixed that and made the
+      list price depend on the window. It also differed between the two
+      places that asked for it - the history read it one way and the
+      forecast the other - so every price came out multiplied by the
+      ratio between them.
+
+    `since` is accepted and ignored for the RRP itself. It still holds
+    the `--rrp-guess` fallback below to the window, which is a guess
+    either way.
     """
     cands, _ = plan.candidates(PM.code_norm(code))
+    named = [(c.get('end') or c.get('start'), c['prices']['RRP'])
+             for c in cands if (c['prices'].get('RRP') or 0) > 0]
+    if named:
+        dated = [(d, v) for d, v in named if d is not None]
+        if dated:
+            last = max(d for d, _ in dated)
+            named = [(d, v) for d, v in dated if d == last]
+        got = collections.Counter(v for _, v in named)
+        top = max(got.values())
+        return min(v for v, c in got.items() if c == top)
+    # No RRP anywhere. The monthly price list answers for these, in
+    # `reprice`; this fallback is only reached with `--rrp-guess`.
+    if strict:
+        return None
     if since is not None and cands:
         live = [c for c in cands
                 if (c.get('end') or c.get('start')) is None
                 or (c.get('end') or c.get('start')) >= since]
         if live:
             cands = live
-    named = [c['prices']['RRP'] for c in cands
-             if (c['prices'].get('RRP') or 0) > 0]
-    if named:
-        return collections.Counter(named).most_common(1)[0][0]
-    # **No guessing past here.** Where the plan has no RRP this used to
-    # take the highest of every other price the line quotes - S.COM,
-    # T1, a promo price - on the reasoning that the list price is the
-    # one nothing is off. The reasoning holds only while every one of
-    # those columns is a retail price, and where one is not the list
-    # price comes out high and every price off it comes out high with
-    # it, book-wide, with nothing on the page to say so. A product
-    # has one list price; where the plan does not carry it, the
-    # monthly price list does, and that is the place to look.
-    if strict:
-        return None
     tops = [max(v for v in c['prices'].values() if v and v > 0)
             for c in cands if any(v and v > 0 for v in c['prices'].values())]
     if not tops:
         return None
     return collections.Counter(tops).most_common(1)[0][0]
-
-
-# The monthly price list, one column a month: `Price_2701` and so on.
-# It is a **fallback** for the list price and nothing else. The promotion
-# plan is where the list price comes from; this fills in the products the
-# plan does not quote, which otherwise get no price at all because there
-# is nothing to multiply the group's rate by.
-PRICE_STEMS = ('zrcos', 'price_list', 'pricelist')
-PRICE_KEYS = ('Material', 'Item', 'SKU', 'Material Code', 'Product Number')
-
-
-def price_list(folder: Path, ym: int, say=print) -> dict:
-    """{code: list price} for one month, out of the monthly price file.
-
-    One row a material a condition, so a material is in it several times
-    at several prices. The **commonest** stands, which is the rule
-    `rrp_of` already uses to pick an RRP out of a plan's many lines.
-
-    Taking the highest instead was wrong by exactly the spread of the
-    file: MU-PE1T0S/WW is in it six times, 305.77 four of them and
-    423.75 twice, and the highest put every price off it up by 1.386.
-    One mistyped or odd-condition row should not become the price, and
-    the way to stop it is to count rather than to rank.
-    """
-    f = pick_file(folder, *PRICE_STEMS)
-    if f is None:
-        return {}
-    try:
-        rows, _ = read_any(f)
-    except (ValueError, OSError) as e:
-        say(f'  ! {f.name} could not be read: {e}')
-        return {}
-    if not rows:
-        return {}
-    head = [h.strip() for h in rows[0]]
-    k = find(head, *PRICE_KEYS)
-    want = ym % 10000
-    at = find(head, f'Price_{want}', f'Price {want}', f'{want}')
-    took = want
-    if k is not None and at is None:
-        # The file starts at January and December is being priced. A
-        # list price is a standing price - it does not change because
-        # the month did - so the nearest month in the file stands in,
-        # the next one first. Said out loud: a borrowed column is a
-        # thing to know about, not to discover later.
-        have = {}
-        for i, h in enumerate(head):
-            m = re.fullmatch(r'\s*(?:price)?\s*[_ ]?\s*(\d{4})\s*',
-                             h or '', re.I)
-            if m:
-                have[int(m.group(1))] = i
-        if have:
-            took = min(have, key=lambda m: (m < want, abs(m - want)))
-            at = have[took]
-            say(f'  {f.name} has no Price_{want}; using Price_{took}, '
-                'the nearest month it carries - a list price stands '
-                'until it is changed')
-    if k is None or at is None:
-        say(f'  ! {f.name} has no material column or no '
-            f'Price_{want} column - it has: '
-            + ', '.join(h for h in head if h)[:120])
-        return {}
-    seen: dict = {}
-    for r in rows[1:]:
-        if k >= len(r) or at >= len(r):
-            continue
-        code = PM.code_norm(str(r[k]).strip())
-        v = parse_number(r[at])
-        if not code or not v or v <= 0:
-            continue
-        seen.setdefault(code, []).append(round(v, 4))
-    # The file is a selling price, not an RRP, and it is used only where
-    # the promotion plan quotes no RRP at all. Taken as it stands: the
-    # highest of a material's rows, which is the one nothing is off.
-    out = {code: max(vals) for code, vals in seen.items()}
-    say(f'  the monthly price list: {f.name}, Price_{took}, '
-        f'{len(out):,} material(s) - a fallback list price where the '
-        'promotion plan quotes none')
-    return out
-
-
-def rrp_source(plan, code: str, since=None) -> str:
-    """Which of the two sources `rrp_of` took the list price from.
-
-    `RRP` is the column that means it. The other is a fallback: the
-    highest of every price the line quotes - S.COM_Price, T1_Price, a
-    promo price - on the reasoning that in a promotion plan the list
-    price is the one nothing is off. That reasoning holds while the
-    columns are retail prices and fails the moment one of them is not,
-    and a list price too high by a third makes every price off it too
-    high by a third. The whole model is the list price times a rate, so
-    this is the one input worth naming out loud.
-    """
-    cands, _ = plan.candidates(PM.code_norm(code))
-    if since is not None and cands:
-        live = [c for c in cands
-                if (c.get('end') or c.get('start')) is None
-                or (c.get('end') or c.get('start')) >= since]
-        if live:
-            cands = live
-    if any((c['prices'].get('RRP') or 0) > 0 for c in cands):
-        return "the plan\u2019s RRP"
-    return 'nothing'
 
 
 class History:
@@ -3199,7 +3099,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             price_unplanned: bool = False,
             gscm: str = 'gscm',
             sheet_levels: bool = False,
-            rrp_guess: bool = True) -> dict:
+            rrp_guess: bool = False) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -4880,14 +4780,12 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
-    ap.add_argument('--no-rrp-guess', dest='rrp_guess',
-                    action='store_false',
-                    help='where the promotion plan has no RRP, stop '
-                         'rather than take the highest of whatever other '
-                         'prices the line quotes. On by default because '
-                         'every measurement behind this model was made '
-                         'with the guess in; off, the monthly price list '
-                         'answers instead')
+    ap.add_argument('--rrp-guess', action='store_true',
+                    help='where the promotion plan has no RRP, take the '
+                         'highest of whatever other prices the line '
+                         'quotes instead of going to the monthly price '
+                         'list. Off: the plan\u2019s RRP, else the price '
+                         'list, and nothing in between')
     ap.add_argument('--sheet-levels', action='store_true',
                     help='for a code the product master does not have at '
                          'all, take Div 3 / Div 1 / Biz off the GSCM '
