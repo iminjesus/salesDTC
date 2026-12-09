@@ -128,3 +128,77 @@ A month in both lists is refused rather than silently resolved.
 The same switch exists on `reprice` (`--plan-days`) and on
 `price_spread` (`--plan-days`, or `+plandays` on a `--compare` entry), so
 the choice can be back-tested on a month that has already happened.
+
+## Measured on November: use the blend
+
+```
+py tools\price_spread.py --month 2611 --by div1 ^
+   --compare rrp rrp+plandays rrp+plandays+words
+```
+
+```
+  div1     units   GSCM mean/sd    blind   +plandays   +words
+  MX      20,141       -8 / 76   -69/ 72    -75/ 87   -75/ 87
+  DA       2,956     +183 / 332  -69/114    -67/121   -67/121
+  VD       6,324      +97 / 447  -94/161    -77/156   -77/156
+  all     29,421      +34 / 249  -75/103    -74/109   -74/109
+```
+
+**Blind wins** (103 against 109 and, on an earlier run, 124 for the full
+plan-aware model). October said the same: 115 blind against 159. On both
+months the plan was in hand and in full, and using it still lost.
+`--plan-days` is better than the full plan model and worse than asking the
+plan nothing; it wins only on VD.
+
+### `--words` did nothing, and cannot
+
+Bit for bit identical to `--plan-days`. The reason is where it sits:
+
+1. a day the plan puts **money** on has `live` true, so the offer-day rung
+   answers it - the product's **historical** rate on its offer days
+2. `--words` sits below that and is never reached
+
+So the one rung that could price an event the window has never seen is
+shadowed by a rung that prices it at what ordinary offer days fetched.
+Moving it up is not the fix either: **the plan states what was offered,
+not what was taken**, and the Offer_Detail add-back has been measured four
+times and over-corrects every time (p25 gap -12.8%).
+
+There is no measured mechanism that captures a never-seen event. Say so
+rather than reaching for one.
+
+## The level, and which way each month leans
+
+The two numbers are not the same kind of thing:
+
+```
+  all      mean    sd
+  GSCM      +34   249      the level roughly right, the shape badly wrong
+  blind     -75   103      the shape right, about 75 AUD a unit too dear
+```
+
+A level can be moved afterwards and a shape cannot, which is why the
+blend is the model. But the -75 is real and it has a cause: November was
+deeper than the May-October window that priced it, because **Black Friday
+was not in that window**.
+
+Which way each forecast month leans follows from the same fact, and the
+window now ends in November:
+
+| month | the window Jun-Nov carries Black Friday | so |
+|---|---|---|
+| Dec 26 | and December is itself a deep month (Boxing Day) | roughly matched - December is the one month this window suits |
+| Jan-Jun 27 | and those months are not deep | **biased cheap** |
+
+Size it rather than guess at it - `--history-to` makes the counterfactual
+one flag:
+
+```
+py tools\forecast.py --months 2612 2701 2702 2703 2704 2705 2706 ^
+   --history-to 2610 --out docs\forecast_nobf.csv
+```
+
+A window of May-October, with no Black Friday in it. The gap between the
+two runs is what one deep month in the window is worth, per month and per
+division. It is not a correction to apply blindly; it is the width of the
+uncertainty, and it belongs in the hand-off.
