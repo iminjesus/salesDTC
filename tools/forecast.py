@@ -36,6 +36,12 @@ from rawdata import pick_series                                # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIPPED: list = []
+# Which gscm sheet answered for each month. The folder holds several and
+# they do not all carry the same columns - one may price a month while
+# another only counts it - so two months of one forecast can come off two
+# different sheets and behave differently for reasons nothing on the page
+# explains. Said per month, in the summary, where it cannot be missed.
+SOURCE: dict = {}
 MON = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
@@ -84,6 +90,10 @@ def one(folder: Path, ym: int, back: int, plan_stems, mode: str,
     """One month, or None where the sheet does not price it."""
     full = (2000 + ym // 100) * 100 + ym % 100
     say(f'\n{"=" * 70}\n{tag(ym)}  -  {HOW[mode]}\n{"=" * 70}')
+    gf, _ = PP.pick_month(folder, kw.get('gscm') or 'gscm', ym,
+                          say=lambda *a: None)
+    if gf is not None:
+        SOURCE[ym] = gf.name
     kw.pop('blind', None)
     try:
         return RP.reprice(folder, full, back, plan_stems, say=say,
@@ -132,6 +142,10 @@ def main(argv=None) -> int:
                          'states. The rung a never-seen event needs: the '
                          'window ends in November and has no Boxing Day in '
                          'it, so nothing measured can price one')
+    ap.add_argument('--gscm', default='gscm', metavar='STEM',
+                    help='which GSCM sheet to read, by the start of its '
+                         'file name - `--gscm gscm_dec` pins every month '
+                         'to GSCM_Dec_*')
     ap.add_argument('--planned-only', dest='price_unplanned',
                     action='store_false',
                     help='leave a month blank for a material the sheet '
@@ -202,6 +216,7 @@ def main(argv=None) -> int:
             return 'plan'
         return 'rough' if (ym in rough or all_rough) else 'blind'
     SKIPPED.clear()
+    SOURCE.clear()
     kept: dict[int, dict] = {}
     say = (lambda *a: None) if args.quiet else print
 
@@ -212,6 +227,7 @@ def main(argv=None) -> int:
                   ceil=(args.ceil / 100.0 if args.ceil else None),
                   model=args.model,
                   price_unplanned=args.price_unplanned,
+                  gscm=args.gscm,
                   use_mgroup=args.use_mgroup, words=args.words,
                   clean_quiet=args.clean_quiet,
                   plan_gifts=args.plan_gifts,
@@ -325,6 +341,20 @@ def main(argv=None) -> int:
               + (' | ' + ', '.join(f'{n:,} off {k}'
                                    for k, n in rung.most_common(3))
                  if rung else ''))
+    seen = {SOURCE.get(ym) for ym in kept}
+    if len(seen) > 1:
+        print(f'\n{"!" * 70}')
+        print('  these months were NOT all read from the same sheet:')
+        for ym in kept:
+            print(f'    {tag(ym):<9} {SOURCE.get(ym, "?")}')
+        print('\n  a sheet that prices a month and one that only counts '
+              'it do not\n  behave the same, and a forecast whose months '
+              'come off different\n  sheets is not one forecast. '
+              '--gscm names the sheet to use.')
+        print('!' * 70)
+    else:
+        print(f'\n  every month read from {seen.pop() if seen else "?"}')
+
     short = {ym: len(chain) - len(out) for ym, out in kept.items()}
     if any(short.values()):
         print(f'\n  the sheet has {len(chain):,} material(s) in all. A '

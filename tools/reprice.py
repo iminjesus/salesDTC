@@ -3066,7 +3066,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             plan_gifts: bool = False,
             deep_plan: float = 0.0,
             deep_takeup: float = 1.0, deep_in=(),
-            price_unplanned: bool = False) -> dict:
+            price_unplanned: bool = False,
+            gscm: str = 'gscm') -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3089,9 +3090,14 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     # Whichever sheet carries this month. The folder holds one a month now,
     # and the first one its name turns up is not always the one being
     # priced.
-    gf, _ = PP.pick_month(folder, 'gscm', ym % 10000, say=say)
+    # Which sheet, named rather than left to the picker. The folder
+    # holds several and they do not carry the same columns: one prices a
+    # month, another only counts it, and two months of one forecast
+    # coming off two sheets behave differently for reasons nothing on the
+    # page explains.
+    gf, _ = PP.pick_month(folder, gscm, ym % 10000, say=say)
     if gf is None:
-        raise SystemExit(f'no gscm_* sheet in {folder} prices that month')
+        raise SystemExit(f'no {gscm}_* sheet in {folder} prices that month')
     planned = PP.read_plan(gf, ym, say=say,
                            keep_unplanned=price_unplanned)
     if planned is None:
@@ -4642,6 +4648,12 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
+    ap.add_argument('--gscm', default='gscm', metavar='STEM',
+                    help='which GSCM sheet to read, by the start of its '
+                         'file name - `--gscm gscm_dec` pins every month '
+                         'to GSCM_Dec_*. Without it the picker chooses '
+                         'per month, and two months can come off two '
+                         'different sheets')
     ap.add_argument('--price-unplanned', action='store_true',
                     help='price a material the sheet plans no units of '
                          'this month. The price is the list price times '
@@ -4886,6 +4898,7 @@ def main() -> int:
                   deep_takeup=args.deep_takeup / 100.0,
                   deep_in=args.deep_in,
                   price_unplanned=args.price_unplanned,
+                  gscm=args.gscm,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,
