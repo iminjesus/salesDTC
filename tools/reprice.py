@@ -2178,8 +2178,12 @@ def why_one(codes, hist, out, levels, say, clearance: bool = True):
                     f"discount day by {p['shift'] * 100:+.1f}pp")
             say(f"\n    the month is those days averaged by pull "
                 f"-> {p['price']:,.2f}")
-            say(f"    GSCM {row['gscm']:,.2f} -> {row['price']:,.2f}"
-                f"  ({(row['price'] / row['gscm'] - 1) * 100:+.1f}%)")
+            if row['gscm']:
+                say(f"    GSCM {row['gscm']:,.2f} -> {row['price']:,.2f}"
+                    f"  ({(row['price'] / row['gscm'] - 1) * 100:+.1f}%)")
+            else:
+                say(f"    {row['price']:,.2f} - the sheet carries no "
+                    "price for this month to compare it against")
             base = (hist.cut_base or {}).get(k)
             if not base and any(hist.cut_at):
                 say(f'\n    the trim was on (--floor '
@@ -3652,8 +3656,15 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             say(f'    ... and {len(fresh) - 12:,} more')
     was = sum(v['gscm'] * v['qty'] for v in out.values())
     now = sum(v['price'] * v['qty'] for v in out.values())
-    say(f'\n  at the planned quantities: {was:,.0f} -> {now:,.0f} AUD '
-        f'({(now / was - 1) * 100:+.1f}%)')
+    # A month the sheet carries as a quantity and no price has no
+    # baseline, so there is nothing for the move to be a share of.
+    if was:
+        say(f'\n  at the planned quantities: {was:,.0f} -> {now:,.0f} AUD '
+            f'({(now / was - 1) * 100:+.1f}%)')
+    else:
+        say(f'\n  at the planned quantities: {now:,.0f} AUD - the sheet '
+            'carries no price for this month, so there is nothing to '
+            'compare it against')
     report(out, levels, hist, explain, campaigns, why, say,
            clearance=clearance)
     return out
