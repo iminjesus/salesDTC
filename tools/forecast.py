@@ -132,6 +132,13 @@ def main(argv=None) -> int:
                          'states. The rung a never-seen event needs: the '
                          'window ends in November and has no Boxing Day in '
                          'it, so nothing measured can price one')
+    ap.add_argument('--detail', action='store_true',
+                    help='add the working beside each month\u2019s price - '
+                         'the raw price before any --shift, the planned '
+                         'quantity, the sheet\u2019s own price, how the '
+                         'price was reached and which rung of the ladder '
+                         'answered. Without it the sheet is one column a '
+                         'month')
     ap.add_argument('--shift', nargs='+', default=(), metavar='NAME=PCT',
                     help='a hand correction to the level, per group: '
                          '`--shift MX=-7.1 VD=-9.4 all=-6` multiplies MX '
@@ -246,26 +253,35 @@ def main(argv=None) -> int:
     if not path.is_absolute():
         path = ROOT / path
     path.parent.mkdir(parents=True, exist_ok=True)
-    head = ['Material', 'Biz', 'Div 1', 'Div 2', 'Div 3', 'Shift %']
+    head = ['Material', 'Biz', 'Div 1', 'Div 2', 'Div 3']
+    if shifts:
+        head.append('Shift %')
     for ym in kept:
         t = tag(ym)
-        head += [f'{t} price', f'{t} raw', f'{t} qty', f'{t} GSCM',
-                 f'{t} how', f'{t} rung']
+        head += ([f'{t} price', f'{t} raw', f'{t} qty', f'{t} GSCM',
+                  f'{t} how', f'{t} rung'] if args.detail else [t])
     with path.open('w', newline='', encoding='utf-8-sig') as f:
         w = csv.writer(f)
         w.writerow(head)
+        blank = ['', '', '', '', '', ''] if args.detail else ['']
         for code in sorted(chain):
             pct = shift_for(chain[code], shifts)
-            row = [code, *chain[code][:4], f'{pct:+.1f}' if pct else '']
+            row = [code, *chain[code][:4]]
+            if shifts:
+                row.append(f'{pct:+.1f}' if pct else '')
             for ym in kept:
                 v = kept[ym].get(code)
                 if v is None:
-                    row += ['', '', '', '', '', '']
+                    # Not planned that month, or nothing could price it.
+                    # Blank, never nought: a nought in a price column
+                    # reads as free.
+                    row += blank
                     continue
-                row += [f"{v['price'] * (1 + pct / 100.0):.2f}",
-                        f"{v['price']:.2f}", v['qty'],
-                        f"{v['gscm']:.2f}" if v['gscm'] else '',
-                        v['how'], v.get('rung', '')]
+                price = f"{v['price'] * (1 + pct / 100.0):.2f}"
+                row += ([price, f"{v['price']:.2f}", v['qty'],
+                         f"{v['gscm']:.2f}" if v['gscm'] else '',
+                         v['how'], v.get('rung', '')]
+                        if args.detail else [price])
             w.writerow(row)
 
     print(f'\n{"=" * 70}\nthe forecast\n{"=" * 70}')
@@ -298,7 +314,10 @@ def main(argv=None) -> int:
         print('\n  the level correction applied, by group:')
         for name, pct in sorted(shifts.items()):
             print(f'    {name:<16}{pct:>+7.1f}%   x {1 + pct / 100.0:.3f}')
-        print('    the raw price is in the sheet beside the corrected one')
+        print('    --detail puts the raw price in the sheet beside the '
+              'corrected one' if not args.detail
+              else '    the raw price is in the sheet beside the '
+                   'corrected one')
     print(f'\n-> {path}')
     return 0
 
