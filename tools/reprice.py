@@ -260,6 +260,32 @@ def rrp_of(plan, code: str, since=None):
     return collections.Counter(tops).most_common(1)[0][0]
 
 
+def rrp_source(plan, code: str, since=None) -> str:
+    """Which of the two sources `rrp_of` took the list price from.
+
+    `RRP` is the column that means it. The other is a fallback: the
+    highest of every price the line quotes - S.COM_Price, T1_Price, a
+    promo price - on the reasoning that in a promotion plan the list
+    price is the one nothing is off. That reasoning holds while the
+    columns are retail prices and fails the moment one of them is not,
+    and a list price too high by a third makes every price off it too
+    high by a third. The whole model is the list price times a rate, so
+    this is the one input worth naming out loud.
+    """
+    cands, _ = plan.candidates(PM.code_norm(code))
+    if since is not None and cands:
+        live = [c for c in cands
+                if (c.get('end') or c.get('start')) is None
+                or (c.get('end') or c.get('start')) >= since]
+        if live:
+            cands = live
+    if any((c['prices'].get('RRP') or 0) > 0 for c in cands):
+        return 'RRP'
+    if any(any(v and v > 0 for v in c['prices'].values()) for c in cands):
+        return 'the highest price the line quotes'
+    return 'nothing'
+
+
 class History:
     """What each product went out at, split by the campaign it went out under.
 
@@ -3400,6 +3426,25 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     # missing multiplicand, and it is the one shortfall that cannot be
     # fixed by borrowing. Counted here, before anything is priced, so
     # the number is known rather than inferred from the blanks.
+    src = collections.Counter()
+    by_src: dict = {}
+    for c in planned['items']:
+        got = rrp_at(c)
+        where = rrp_source(plan, c, since) if got else 'nothing'
+        src[where] += 1
+        if got:
+            by_src.setdefault(where, []).append(got)
+    say('\n  where the list price came from:')
+    for where, cnt in src.most_common():
+        vals = sorted(by_src.get(where) or [])
+        mid = f', median {vals[len(vals) // 2]:,.0f}' if vals else ''
+        say(f'    {where:<36}{cnt:>6,}{mid}')
+    if src.get('the highest price the line quotes'):
+        say('    ! that second row is a guess. Where the plan has no RRP '
+            'column the\n      highest price on the line stands in, and '
+            'if any of those columns is\n      not a retail price every '
+            'price off it is too high by the same share')
+
     no_rrp = [c for c in planned['items'] if not rrp_at(c)]
     if no_rrp:
         say(f'\n  ! {len(no_rrp):,} of {len(planned["items"]):,} '
