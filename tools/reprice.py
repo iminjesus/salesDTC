@@ -2430,7 +2430,7 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
               clean_quiet: bool = False, trim_in=None,
               words: bool = False, blind=None,
               quote_new: bool = False, plan_days: bool = False,
-              plan_gifts: bool = False):
+              plan_gifts: bool = False, deep_plan: float = 0.0):
     """One material's re-priced month, and how it was arrived at.
 
     The month is walked a day at a time because a campaign covers days, not
@@ -2752,6 +2752,35 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
             return ('off', 1.0,
                     'the plan gives it away, and nothing in the window has')
 
+        # A promotion deep enough that ignoring it cannot be right.
+        #
+        # `--blind` wins on the book and loses on the product: a month
+        # averaged over seven hundred materials has the right shape while
+        # one material the plan puts 60% off is priced at its ordinary
+        # blended rate and is simply wrong. That material does not move
+        # the sd - it is one line in seven hundred - and it is the error
+        # a person would have caught, which makes it the worse of the
+        # two.
+        #
+        # The split is depth, not kind. An ordinary campaign is where the
+        # window beats the plan, because the plan states what was
+        # **offered** and the window knows what was **taken** - the
+        # Offer_Detail add-back over-corrects, measured four times. But
+        # that argument has a size to it: being wrong about take-up on a
+        # 10% offer costs a few points, and ignoring a 60% offer costs
+        # sixty. Past some depth the plan's own number, take-up and all,
+        # is nearer than a blend that knows nothing about it.
+        #
+        # Where that depth sits is a measurement, so it is the flag's
+        # value rather than a constant.
+        if deep_plan and day is not None:
+            w = said(day)
+            if w >= deep_plan:
+                note('the plan states a deep offer')
+                return ('off', w,
+                        f'the plan states {w * 100:.0f}% off - too deep '
+                        'for the window to know')
+
         speaks = bool(camp) or bool(live)
         if blind and not (plan_days and speaks):
             return blended('the plan is blank')
@@ -3008,7 +3037,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             use_mgroup: bool = True,
             history_to: int | None = None,
             plan_days: bool = False,
-            plan_gifts: bool = False) -> dict:
+            plan_gifts: bool = False,
+            deep_plan: float = 0.0) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3415,6 +3445,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                 code, plan, canon, hist, levels, days, it['aud'],
                 scope=scope, rrp_at=rrp_at, new_cap=new_cap,
                 plan_days=plan_days, plan_gifts=plan_gifts,
+                deep_plan=deep_plan,
                 flat_days=flat_days, by_units=by_units,
                 plan_mix=plan_mix,
                 new_from=new_from, quote_first=model == 'quote',
@@ -4537,6 +4568,14 @@ def main() -> int:
                          'is a launch, the blend has nothing to blend, '
                          'and the quote is the one thing known about it '
                          'in advance')
+    ap.add_argument('--deep-plan', type=float, default=0.0, metavar='PCT',
+                    help='where the plan states an offer at least PCT%% off '
+                         'list for this product on this day, use what the '
+                         'plan states and do not ask the window. The window '
+                         'beats the plan on an ordinary campaign - the plan '
+                         'says what was offered, not what was taken - but '
+                         'being wrong about take-up on a 10%% offer costs a '
+                         'few points and ignoring a 60%% one costs sixty')
     ap.add_argument('--gift-days', dest='plan_gifts',
                     action='store_true',
                     help='read the plan\u2019s gift days even under '
@@ -4754,6 +4793,8 @@ def main() -> int:
                   use_mgroup=args.use_mgroup,
                   plan_days=args.plan_days,
                   plan_gifts=args.plan_gifts,
+                  deep_plan=(args.deep_plan / 100.0
+                             if args.deep_plan else 0.0),
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,

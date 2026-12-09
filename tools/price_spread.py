@@ -352,6 +352,8 @@ def split_entry(entry: str, shared: dict):
             over['blind'] = None
         elif key == 'blind':
             over['blind'] = val.strip() or 'sku'
+        elif key in ('deepplan', 'deep-plan', 'deep'):
+            over['deep_plan'] = float(val) / 100.0
         elif key in ('giftdays', 'gift-days', 'gwp'):
             over['plan_gifts'] = True
         elif key in ('plandays', 'plan-days'):
@@ -384,7 +386,7 @@ def split_entry(entry: str, shared: dict):
                              'trimin, learn, back, decay, words, '
                              'vote, blind, gifts, nogifts, noblind, '
                              'quotenew, mgroup, nomgroup, plandays, '
-                             'giftdays)')
+                             'giftdays, deep=PCT)')
     return name, over
 
 
@@ -447,6 +449,49 @@ def compare_table(by: str, models: list, say=print) -> None:
     say(line('all', lambda i: at[i][1]))
 
 
+def tail_table(models: list, say=print, cuts=(30.0, 50.0)) -> None:
+    """How many materials each model gets **badly** wrong.
+
+    A deviation averaged over seven hundred materials is the shape of the
+    book, and a book can have the right shape while one product is out by
+    ninety per cent. That product is the worse failure: a mean is moved
+    afterwards by a judgement, and a single price nobody caught goes out
+    as it is. A promotion not reflected on one material does not show in
+    the sd at all - it is one line in seven hundred - and it is exactly
+    the thing a person would have spotted.
+
+    So the tail is counted as well as the spread: how many materials sit
+    outside each cut, and what share of the month’s units they carry.
+    The count is what gets checked by hand; the unit share is what it
+    costs. Counts only - no material is named, so this table travels the
+    same way the one above it does.
+    """
+    if not models:
+        return
+    cols = [('GSCM', models[0][1], 'dgp')] + [(lab, rs, 'drp')
+                                              for lab, rs in models]
+    say('\nbadly wrong = the material\u2019s realised price is this far from '
+        'what the basis planned it at,\n              as a % of the planned '
+        'price. One material out by ninety per cent does not move an sd\n'
+        '              over seven hundred of them, and is the worse '
+        'failure of the two\n')
+    w = max(14, max(len(lab) for lab, _, _ in cols) + 1)
+    say(f'{"":<{w}}{"":>9}'
+        + ''.join(f'{"off by >" + format(c, ".0f") + "%":>19}'
+                  for c in cuts))
+    say(f'{"basis":<{w}}{"priced":>9}'
+        + ''.join(f'{"materials":>11}{"units":>8}' for _ in cuts))
+    for lab, rows, key in cols:
+        got = [r for r in rows if r.get(key) is not None]
+        tot_u = sum(max(r['units'], 0.0) for r in got) or 1.0
+        cells = ''
+        for c in cuts:
+            bad = [r for r in got if abs(r[key]) >= c]
+            u = sum(max(r['units'], 0.0) for r in bad)
+            cells += f'{len(bad):>11,}{u / tot_u * 100:>7.1f}%'
+        say(f'{lab[:w - 1]:<{w}}{len(got):>9,}{cells}')
+
+
 def says(o: dict) -> str:
     """The one sentence the two numbers of a group add up to.
 
@@ -478,6 +523,9 @@ def main() -> int:
     ap.add_argument('--plan', nargs='+', default=list(PM.PLAN_STEMS),
                     metavar='STEM',
                     help='the promotion plan the re-price needs')
+    ap.add_argument('--deep-plan', type=float, default=0.0, metavar='PCT',
+                    help='use the plan\u2019s own number where it states an '
+                         'offer at least PCT%% off list')
     ap.add_argument('--gift-days', dest='plan_gifts',
                     action='store_true',
                     help='read the plan\u2019s gift days even under '
@@ -614,6 +662,8 @@ def main() -> int:
               'use_mgroup': args.use_mgroup,
               'plan_days': args.plan_days,
               'plan_gifts': args.plan_gifts,
+              'deep_plan': (args.deep_plan / 100.0 if args.deep_plan
+                            else 0.0),
               'pooled': args.pooled,
               'grace': args.grace,
               'band': __import__('reprice').band_of(args.band),
@@ -644,6 +694,7 @@ def main() -> int:
               f'Net Value (Item)  \u00b7  by {args.by}')
         print(f'{len(done[0][1]):,} material(s)')
         compare_table(args.by, done)
+        tail_table(done)
         return 0
 
     rows, _ = analyse(folder, ym, args.back, args.plan,

@@ -97,6 +97,9 @@ def main(argv=None) -> int:
                          'states. The rung a never-seen event needs: the '
                          'window ends in November and has no Boxing Day in '
                          'it, so nothing measured can price one')
+    ap.add_argument('--deep-plan', type=float, default=0.0, metavar='PCT',
+                    help='use the plan\u2019s own number where it states an '
+                         'offer at least PCT%% off list')
     ap.add_argument('--gift-days', dest='plan_gifts',
                     action='store_true',
                     help='read the plan\u2019s gift days: a planned GWP is '
@@ -140,7 +143,9 @@ def main(argv=None) -> int:
                   ceil=(args.ceil / 100.0 if args.ceil else None),
                   use_mgroup=args.use_mgroup, words=args.words,
                   clean_quiet=args.clean_quiet,
-                  plan_gifts=args.plan_gifts)
+                  plan_gifts=args.plan_gifts,
+                  deep_plan=(args.deep_plan / 100.0 if args.deep_plan
+                             else 0.0))
         if got:
             kept[ym] = got
 
