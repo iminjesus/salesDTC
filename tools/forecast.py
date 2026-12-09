@@ -97,6 +97,9 @@ def main(argv=None) -> int:
                          'states. The rung a never-seen event needs: the '
                          'window ends in November and has no Boxing Day in '
                          'it, so nothing measured can price one')
+    ap.add_argument('--deep-in', dest='deep_in', nargs='+', default=(),
+                    metavar='NAME',
+                    help='narrow --deep-plan to these groups')
     ap.add_argument('--deep-takeup', type=float, default=100.0,
                     metavar='PCT',
                     help='the share of a stated offer actually taken')
@@ -149,7 +152,8 @@ def main(argv=None) -> int:
                   plan_gifts=args.plan_gifts,
                   deep_plan=(args.deep_plan / 100.0 if args.deep_plan
                              else 0.0),
-                  deep_takeup=args.deep_takeup / 100.0)
+                  deep_takeup=args.deep_takeup / 100.0,
+                  deep_in=args.deep_in)
         if got:
             kept[ym] = got
 

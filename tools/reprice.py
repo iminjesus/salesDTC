@@ -2431,7 +2431,7 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
               words: bool = False, blind=None,
               quote_new: bool = False, plan_days: bool = False,
               plan_gifts: bool = False, deep_plan: float = 0.0,
-              deep_takeup: float = 1.0):
+              deep_takeup: float = 1.0, deep_in=None):
     """One material's re-priced month, and how it was arrived at.
 
     The month is walked a day at a time because a campaign covers days, not
@@ -2774,7 +2774,14 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
         #
         # Where that depth sits is a measurement, so it is the flag's
         # value rather than a constant.
-        if deep_plan and day is not None:
+        # `--deep-in` narrows the rung to named groups, because it is
+        # not equally good everywhere. On November it moved MX's level
+        # from -69 to -54 and VD's from -94 to -134: the same correction
+        # helps where the plan's stated offer is near what was taken and
+        # over-corrects where it is not, and which is which is a fact
+        # about a division rather than about the rung.
+        if deep_plan and day is not None \
+                and (deep_in is None or deep_in(code)):
             w = said(day)
             if w >= deep_plan:
                 # **The plan states what was offered, not what was
@@ -3054,7 +3061,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             plan_days: bool = False,
             plan_gifts: bool = False,
             deep_plan: float = 0.0,
-            deep_takeup: float = 1.0) -> dict:
+            deep_takeup: float = 1.0, deep_in=()) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3180,6 +3187,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     # Built once: `held_by` walks the plan to index its chain, and the
     # price loop runs this per material.
     in_trim = held_by(levels, trim_in, planned) if trim_in else None
+    in_deep = held_by(levels, deep_in, planned) if deep_in else None
 
     drop_day = None
     if grace is not None:
@@ -3462,6 +3470,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                 scope=scope, rrp_at=rrp_at, new_cap=new_cap,
                 plan_days=plan_days, plan_gifts=plan_gifts,
                 deep_plan=deep_plan, deep_takeup=deep_takeup,
+                deep_in=in_deep,
                 flat_days=flat_days, by_units=by_units,
                 plan_mix=plan_mix,
                 new_from=new_from, quote_first=model == 'quote',
@@ -4592,6 +4601,14 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
+    ap.add_argument('--deep-in', dest='deep_in', nargs='+', default=(),
+                    metavar='NAME',
+                    help='narrow --deep-plan to these groups - a Biz, a '
+                         'Div 1, a Div 3, a material group or a range, '
+                         'matched at whichever level the name is. On '
+                         'November the rung helped MX and over-corrected '
+                         'VD, which is a fact about the division and not '
+                         'about the rung')
     ap.add_argument('--deep-takeup', type=float, default=100.0,
                     metavar='PCT',
                     help='the share of a stated offer that is actually '
@@ -4819,6 +4836,7 @@ def main() -> int:
                   deep_plan=(args.deep_plan / 100.0
                              if args.deep_plan else 0.0),
                   deep_takeup=args.deep_takeup / 100.0,
+                  deep_in=args.deep_in,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,
