@@ -340,13 +340,10 @@ def price_list(folder: Path, ym: int, say=print) -> dict:
         if not code or not v or v <= 0:
             continue
         seen.setdefault(code, []).append(round(v, 4))
-    out = {}
-    for code, vals in seen.items():
-        c = collections.Counter(vals)
-        top = max(c.values())
-        # A tie goes to the lower: two conditions equally often is not
-        # evidence for the dearer one.
-        out[code] = min(v for v, got in c.items() if got == top)
+    # The file is a selling price, not an RRP, and it is used only where
+    # the promotion plan quotes no RRP at all. Taken as it stands: the
+    # highest of a material's rows, which is the one nothing is off.
+    out = {code: max(vals) for code, vals in seen.items()}
     say(f'  the monthly price list: {f.name}, Price_{took}, '
         f'{len(out):,} material(s) - a fallback list price where the '
         'promotion plan quotes none')
