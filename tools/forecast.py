@@ -132,6 +132,12 @@ def main(argv=None) -> int:
                          'states. The rung a never-seen event needs: the '
                          'window ends in November and has no Boxing Day in '
                          'it, so nothing measured can price one')
+    ap.add_argument('--planned-only', dest='price_unplanned',
+                    action='store_false',
+                    help='leave a month blank for a material the sheet '
+                         'plans no units of. By default it is priced all '
+                         'the same - the price does not come from the '
+                         'quantity')
     ap.add_argument('--detail', action='store_true',
                     help='add the working beside each month\u2019s price - '
                          'the raw price before any --shift, the planned '
@@ -205,6 +211,7 @@ def main(argv=None) -> int:
                   floor=(args.floor / 100.0 if args.floor else None),
                   ceil=(args.ceil / 100.0 if args.ceil else None),
                   model=args.model,
+                  price_unplanned=args.price_unplanned,
                   use_mgroup=args.use_mgroup, words=args.words,
                   clean_quiet=args.clean_quiet,
                   plan_gifts=args.plan_gifts,

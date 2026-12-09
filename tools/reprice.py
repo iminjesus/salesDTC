@@ -3065,7 +3065,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             plan_days: bool = False,
             plan_gifts: bool = False,
             deep_plan: float = 0.0,
-            deep_takeup: float = 1.0, deep_in=()) -> dict:
+            deep_takeup: float = 1.0, deep_in=(),
+            price_unplanned: bool = False) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3091,7 +3092,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     gf, _ = PP.pick_month(folder, 'gscm', ym % 10000, say=say)
     if gf is None:
         raise SystemExit(f'no gscm_* sheet in {folder} prices that month')
-    planned = PP.read_plan(gf, ym, say=say)
+    planned = PP.read_plan(gf, ym, say=say,
+                           keep_unplanned=price_unplanned)
     if planned is None:
         raise SystemExit('the GSCM sheet has no price for that month')
 
@@ -4640,6 +4642,13 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
+    ap.add_argument('--price-unplanned', action='store_true',
+                    help='price a material the sheet plans no units of '
+                         'this month. The price is the list price times '
+                         'what its group fetches and owes nothing to the '
+                         'quantity; only the B2B correction does, and it '
+                         'is left off where there is no quantity to take '
+                         'a share of')
     ap.add_argument('--deep-in', dest='deep_in', nargs='+', default=(),
                     metavar='NAME',
                     help='narrow --deep-plan to these groups - a Biz, a '
@@ -4876,6 +4885,7 @@ def main() -> int:
                              if args.deep_plan else 0.0),
                   deep_takeup=args.deep_takeup / 100.0,
                   deep_in=args.deep_in,
+                  price_unplanned=args.price_unplanned,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,

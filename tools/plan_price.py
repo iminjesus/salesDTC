@@ -93,7 +93,8 @@ def columns(head: list[str], ym: int) -> dict:
     }
 
 
-def read_plan(path: Path, ym: int, say=print) -> dict | None:
+def read_plan(path: Path, ym: int, say=print,
+              keep_unplanned: bool = False) -> dict | None:
     """{'ym', 'file', 'items': {code: {...}}} or None if the month is not in it.
 
     An item carries its planned price in both currencies, its planned units
@@ -208,9 +209,23 @@ def read_plan(path: Path, ym: int, say=print) -> dict | None:
                 it[cur] = (it[amt] / it['qty']) if it['qty'] else 0.0
                 short += 1
     for v in items.values():
-        v['b2b'] = (v['qty_b2b'] / v['qty']) if v['qty'] else 0.0
+        # **None, not nought.** A material with no planned units that
+        # month has no B2B share, and nought would be read as "all of it
+        # is consumer" - a correction, made out of an absence. Everything
+        # downstream already skips a `None`.
+        v['b2b'] = (v['qty_b2b'] / v['qty']) if v['qty'] else None
         v['priced'] = priced
-    items = {k: v for k, v in items.items() if v['qty'] or v['amt_aud']}
+    if not keep_unplanned:
+        items = {k: v for k, v in items.items()
+                 if v['qty'] or v['amt_aud']}
+    else:
+        blank = sum(1 for v in items.values()
+                    if not (v['qty'] or v['amt_aud']))
+        if blank:
+            say(f'  {blank:,} material(s) have no {m} quantity and are '
+                'priced all the same - the price does not come from the '
+                'quantity, only the B2B share does, and that is left off '
+                'for them')
     if acc is not None:
         tq = sum(v['qty'] for v in items.values())
         tb = sum(v['qty_b2b'] for v in items.values())
