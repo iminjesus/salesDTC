@@ -260,6 +260,58 @@ def rrp_of(plan, code: str, since=None):
     return collections.Counter(tops).most_common(1)[0][0]
 
 
+# The monthly price list, one column a month: `Price_2701` and so on.
+# It is a **fallback** for the list price and nothing else. The promotion
+# plan is where the list price comes from; this fills in the products the
+# plan does not quote, which otherwise get no price at all because there
+# is nothing to multiply the group's rate by.
+PRICE_STEMS = ('zrcos', 'price_list', 'pricelist')
+PRICE_KEYS = ('Material', 'Item', 'SKU', 'Material Code', 'Product Number')
+
+
+def price_list(folder: Path, ym: int, say=print) -> dict:
+    """{code: list price} for one month, out of the monthly price file.
+
+    One row a material a condition, so a material is in it several times
+    at several prices - a list price and the nets under it. The **highest**
+    stands as the list price, on the same reasoning `rrp_of` uses for a
+    plan with no RRP column: the list price is the one nothing is off.
+    """
+    f = pick_file(folder, *PRICE_STEMS)
+    if f is None:
+        return {}
+    try:
+        rows, _ = read_any(f)
+    except (ValueError, OSError) as e:
+        say(f'  ! {f.name} could not be read: {e}')
+        return {}
+    if not rows:
+        return {}
+    head = [h.strip() for h in rows[0]]
+    k = find(head, *PRICE_KEYS)
+    at = find(head, f'Price_{ym % 10000}', f'Price {ym % 10000}',
+              f'{ym % 10000}')
+    if k is None or at is None:
+        say(f'  ! {f.name} has no material column or no '
+            f'Price_{ym % 10000} column - it has: '
+            + ', '.join(h for h in head if h)[:120])
+        return {}
+    out: dict = {}
+    for r in rows[1:]:
+        if k >= len(r) or at >= len(r):
+            continue
+        code = PM.code_norm(str(r[k]).strip())
+        v = parse_number(r[at])
+        if not code or not v or v <= 0:
+            continue
+        if v > out.get(code, 0.0):
+            out[code] = v
+    say(f'  the monthly price list: {f.name}, Price_{ym % 10000}, '
+        f'{len(out):,} material(s) - a fallback list price where the '
+        'promotion plan quotes none')
+    return out
+
+
 def rrp_source(plan, code: str, since=None) -> str:
     """Which of the two sources `rrp_of` took the list price from.
 
@@ -3424,9 +3476,17 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     # whatever year it was written in.
     since = month_days(months[0])[0]
 
+    spare = price_list(folder, ym, say=say)
+    spare_used: set = set()
+
     def rrp_at(c):
         if c not in rrp_cache:
-            rrp_cache[c] = rrp_of(plan, c, since)
+            got = rrp_of(plan, c, since)
+            if not got:
+                got = spare.get(PM.code_norm(c))
+                if got:
+                    spare_used.add(c)
+            rrp_cache[c] = got
         return rrp_cache[c]
 
     # **No list price, no price.** The whole model is the list price
@@ -3456,6 +3516,10 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             'price off it is too high by the same share')
 
     no_rrp = [c for c in planned['items'] if not rrp_at(c)]
+    if spare_used:
+        say(f'  {len(spare_used):,} material(s) took their list price '
+            'from the monthly price list, the promotion plan having '
+            'none for them')
     if no_rrp:
         say(f'\n  ! {len(no_rrp):,} of {len(planned["items"]):,} '
             f'material(s) have no list price in the promotion plan, so '
