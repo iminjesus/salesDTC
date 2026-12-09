@@ -2430,7 +2430,8 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
               clean_quiet: bool = False, trim_in=None,
               words: bool = False, blind=None,
               quote_new: bool = False, plan_days: bool = False,
-              plan_gifts: bool = False, deep_plan: float = 0.0):
+              plan_gifts: bool = False, deep_plan: float = 0.0,
+              deep_takeup: float = 1.0):
     """One material's re-priced month, and how it was arrived at.
 
     The month is walked a day at a time because a campaign covers days, not
@@ -2776,10 +2777,24 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
         if deep_plan and day is not None:
             w = said(day)
             if w >= deep_plan:
+                # **The plan states what was offered, not what was
+                # taken.** Using the stated number whole is why the deep
+                # rung bought a better level and sold a worse tail on
+                # November: it fixed the products the window priced too
+                # dear and broke others by pricing them too cheap, and a
+                # product out by fifty per cent the other way is the same
+                # failure wearing the opposite sign.
+                #
+                # `--deep-takeup` is the share of a stated offer that is
+                # actually realised. It is one number for the book, which
+                # is crude, but it is the right shape: every correction
+                # here is too big by roughly the same factor.
+                w = min(w * deep_takeup, 0.95)
                 note('the plan states a deep offer')
                 return ('off', w,
-                        f'the plan states {w * 100:.0f}% off - too deep '
-                        'for the window to know')
+                        f'the plan states a deep offer - {w * 100:.0f}% '
+                        'off after take-up, and too deep for the window '
+                        'to know')
 
         speaks = bool(camp) or bool(live)
         if blind and not (plan_days and speaks):
@@ -3038,7 +3053,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             history_to: int | None = None,
             plan_days: bool = False,
             plan_gifts: bool = False,
-            deep_plan: float = 0.0) -> dict:
+            deep_plan: float = 0.0,
+            deep_takeup: float = 1.0) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3445,7 +3461,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                 code, plan, canon, hist, levels, days, it['aud'],
                 scope=scope, rrp_at=rrp_at, new_cap=new_cap,
                 plan_days=plan_days, plan_gifts=plan_gifts,
-                deep_plan=deep_plan,
+                deep_plan=deep_plan, deep_takeup=deep_takeup,
                 flat_days=flat_days, by_units=by_units,
                 plan_mix=plan_mix,
                 new_from=new_from, quote_first=model == 'quote',
@@ -4576,6 +4592,13 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
+    ap.add_argument('--deep-takeup', type=float, default=100.0,
+                    metavar='PCT',
+                    help='the share of a stated offer that is actually '
+                         'taken, as a %%. The deep rung multiplies by it '
+                         'before using the plan\u2019s number: 100 uses it '
+                         'whole, which over-corrects, because the plan '
+                         'says what was offered and not what was taken')
     ap.add_argument('--gift-days', dest='plan_gifts',
                     action='store_true',
                     help='read the plan\u2019s gift days even under '
@@ -4795,6 +4818,7 @@ def main() -> int:
                   plan_gifts=args.plan_gifts,
                   deep_plan=(args.deep_plan / 100.0
                              if args.deep_plan else 0.0),
+                  deep_takeup=args.deep_takeup / 100.0,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,

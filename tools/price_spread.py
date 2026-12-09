@@ -352,6 +352,8 @@ def split_entry(entry: str, shared: dict):
             over['blind'] = None
         elif key == 'blind':
             over['blind'] = val.strip() or 'sku'
+        elif key in ('takeup', 'deep-takeup'):
+            over['deep_takeup'] = float(val) / 100.0
         elif key in ('deepplan', 'deep-plan', 'deep'):
             over['deep_plan'] = float(val) / 100.0
         elif key in ('giftdays', 'gift-days', 'gwp'):
@@ -386,7 +388,7 @@ def split_entry(entry: str, shared: dict):
                              'trimin, learn, back, decay, words, '
                              'vote, blind, gifts, nogifts, noblind, '
                              'quotenew, mgroup, nomgroup, plandays, '
-                             'giftdays, deep=PCT)')
+                             'giftdays, deep=PCT, takeup=PCT)')
     return name, over
 
 
@@ -523,6 +525,9 @@ def main() -> int:
     ap.add_argument('--plan', nargs='+', default=list(PM.PLAN_STEMS),
                     metavar='STEM',
                     help='the promotion plan the re-price needs')
+    ap.add_argument('--deep-takeup', type=float, default=100.0,
+                    metavar='PCT',
+                    help='the share of a stated offer actually taken')
     ap.add_argument('--deep-plan', type=float, default=0.0, metavar='PCT',
                     help='use the plan\u2019s own number where it states an '
                          'offer at least PCT%% off list')
@@ -664,6 +669,7 @@ def main() -> int:
               'plan_gifts': args.plan_gifts,
               'deep_plan': (args.deep_plan / 100.0 if args.deep_plan
                             else 0.0),
+              'deep_takeup': args.deep_takeup / 100.0,
               'pooled': args.pooled,
               'grace': args.grace,
               'band': __import__('reprice').band_of(args.band),
