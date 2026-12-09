@@ -202,3 +202,80 @@ A window of May-October, with no Black Friday in it. The gap between the
 two runs is what one deep month in the window is worth, per month and per
 division. It is not a correction to apply blindly; it is the width of the
 uncertainty, and it belongs in the hand-off.
+
+## What the badly-wrong count decided
+
+The criterion changed partway through, and it changed the answer. A
+deviation averaged over seven hundred materials is the shape of the book;
+a promotion not reflected on **one** material does not move it at all, and
+that material goes out at a price nobody caught. The second is the worse
+failure, so the tail is what the model is chosen on.
+
+### `--deep-plan` - measured on both months, rejected
+
+The rung uses the plan's own stated offer where it is deeper than a cut,
+above the blend, on the argument that being wrong about take-up on a 10%
+offer costs a few points and ignoring a 60% one costs sixty.
+
+It buys a level and sells a tail, on both months:
+
+```
+  November                   >30%  units    >50%  units     sd
+  rrp+giftdays                 97  12.6%      55   7.7%    103
+  +deep=50                    100  10.3%      68   8.9%    114
+  +deep=35                     99  10.0%      63   8.6%    111
+  +deep=25                     90   9.9%      58   8.5%    137
+  +deep=15                     91  10.0%      58   8.5%    143
+  +deep=5                      94  10.6%      58   8.5%    155
+
+  October                    >30%  units    >50%  units     sd
+  rrp+giftdays                 42   8.6%      22   7.1%    117
+  +deep=25 --deep-in MX        42  11.6%      24  10.5%    138
+```
+
+November's level went -75 to -33 and October's -49 to -41 - a real
+correction, and the Black Friday depth the window could not know. But the
+**>50% count never improves**: it floors at 58 on November whatever the
+cut, and on October it rises 22 to 24 with the units behind it going 7.1%
+to 10.5%.
+
+`--deep-in MX` was tried because November had the rung helping MX's level
+and wrecking VD's (-94 to -134). It does stop VD being wrecked. It does
+not stop MX's own tail getting worse: MX's sd went 99 to 133 on October
+with the rung narrowed to MX alone.
+
+So the stated offer is **too big by more than it is right by**, which is
+the take-up finding the Offer_Detail add-back reached four times, now
+measured a fifth way. `--deep-plan`, `--deep-in` and `--deep-takeup` stay
+in the tool and stay off.
+
+### `--gift-days` - kept
+
+| | Nov >50% | Oct >50% | sd |
+|---|---|---|---|
+| rrp | 55* | 22 | 103 / 117 |
+| rrp+giftdays | 55 | 22 | 103 / 117 |
+
+\* 56 before, 55 after. It moved **one** material on November - LS51H, the
+GWP the November plan ran and the window had no precedent for - and one on
+October. The sd is identical to the digit.
+
+It is kept because it costs nothing and because the thing it fixes is the
+thing that cannot be fixed any other way: a gift with no precedent leaves
+nothing in the window to read, and the plan naming the dates is a fact
+rather than an estimate. A month with more than one GWP in it gets more
+out of it than November did.
+
+### And where the sheet still wins
+
+```
+  October                  >50% materials   units
+  GSCM                                 18    5.5%
+  rrp+giftdays                         22    7.1%
+```
+
+On October the sheet has **fewer catastrophic misses than the model**,
+while its shape is far worse (sd 158 against 117). On November it is not
+close - 107 against 55. Over both months the model has 77 against the
+sheet's 125, so it is the better basis, and October says the margin is not
+everywhere.
