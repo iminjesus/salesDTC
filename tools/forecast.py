@@ -107,7 +107,8 @@ def _run(a: str, b: str) -> int:
     return i
 
 
-def fill_blanks(kept: dict, chain: dict, say=print) -> int:
+def fill_blanks(kept: dict, chain: dict, folder: Path = None,
+                say=print) -> int:
     """Give every material a price in every month, and say how.
 
     The ladder inside `reprice` can run out: no list price, no ASP of its
@@ -122,6 +123,11 @@ def fill_blanks(kept: dict, chain: dict, say=print) -> int:
     filled cell and a measured one are not the same and the sheet should
     not pretend otherwise. In order:
 
+      0 **its own selling price in the monthly price list.** The
+        product's own number beats any neighbour's, and copying a
+        sibling's price while its own sat unread in ZRCOS is the one
+        thing this step must not do: AR40H09C1AMNSA and ...XSA are the
+        same unit in two trims and the file prices them separately.
       1 the same material in another month - the same product, and the
         price barely moves month to month
       2 the material whose **code** runs alongside it longest, among
@@ -134,6 +140,9 @@ def fill_blanks(kept: dict, chain: dict, say=print) -> int:
     filled = 0
     how = collections.Counter()
     for ym, out in kept.items():
+        spare = (RP.price_list(folder, (2000 + ym // 100) * 100 + ym % 100,
+                               say=lambda *a: None)
+                 if folder is not None else {})
         if not out:
             continue
         priced = sorted(out)
@@ -149,7 +158,12 @@ def fill_blanks(kept: dict, chain: dict, say=print) -> int:
             if code in out:
                 continue
             got = why = None
+            v0 = spare.get(PM.code_norm(code))     # 0 its own selling price
+            if v0:
+                got, why = v0, 'its own price in the price list'
             for other, o in kept.items():          # 1 another month
+                if got is not None:
+                    break
                 if other != ym and code in o:
                     got, why = o[code]['price'], f'the same SKU in {tag(other)}'
                     break
@@ -474,7 +488,7 @@ def main(argv=None) -> int:
             return 1
 
     if args.fill:
-        fill_blanks(kept, chain, say=print)
+        fill_blanks(kept, chain, folder=folder, say=print)
 
     path = Path(args.out)
     if not path.is_absolute():
