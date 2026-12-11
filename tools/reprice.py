@@ -3222,7 +3222,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             gscm: str = 'gscm',
             sheet_levels: bool = False,
             rrp_guess: bool = False,
-            rrp_family: bool = False) -> dict:
+            rrp_family: bool = False,
+            plan_first: bool = False) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3565,10 +3566,24 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
     spare_used: set = set()
 
     def rrp_at(c):
+        """The list price: the monthly price list first, then the plan.
+
+        The price list is one row a material a month and it prices the
+        trims apart; the plan quotes one RRP for a model and leaves the
+        trims to share it. Where both have a number the finer one is the
+        better one, so the price list leads and the plan fills in behind
+        it. `--plan-first` puts the plan back on top.
+        """
         if c not in rrp_cache:
-            got = rrp_of(plan, c, since, strict=not rrp_guess,
-                         family=rrp_family)
+            got = None
+            if not plan_first:
+                got = spare.get(PM.code_norm(c))
+                if got:
+                    spare_used.add(c)
             if not got:
+                got = rrp_of(plan, c, since, strict=not rrp_guess,
+                             family=rrp_family)
+            if not got and plan_first:
                 got = spare.get(PM.code_norm(c))
                 if got:
                     spare_used.add(c)
@@ -4934,6 +4949,11 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
+    ap.add_argument('--plan-first', action='store_true',
+                    help='read the promotion plan\u2019s RRP before the '
+                         'monthly price list. Off: the price list leads, '
+                         'because it prices a material a month and the '
+                         'plan quotes one RRP for a whole model')
     ap.add_argument('--rrp-family', action='store_true',
                     help='let a product take a sibling\u2019s list price '
                          'where the plan has no line of its own - the '
@@ -5207,6 +5227,7 @@ def main() -> int:
                   gscm=args.gscm, sheet_levels=args.sheet_levels,
                   rrp_guess=args.rrp_guess,
                   rrp_family=args.rrp_family,
+                  plan_first=args.plan_first,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,
