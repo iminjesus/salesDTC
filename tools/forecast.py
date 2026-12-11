@@ -310,6 +310,9 @@ def main(argv=None) -> int:
                          'which is the one way the month\u2019s own plan '
                          'reaches the discount under --blind, and so the '
                          'one thing that can make two months differ')
+    ap.add_argument('--rrp-family', action='store_true',
+                    help='let a product take a sibling\u2019s list price where '
+                         'the plan has no line of its own')
     ap.add_argument('--rrp-guess', action='store_true',
                     help='where the plan has no RRP, take the highest of '
                          'whatever other prices the line quotes instead '
@@ -430,6 +433,7 @@ def main(argv=None) -> int:
                   gscm=stem,
                   sheet_levels=args.sheet_levels,
                   rrp_guess=args.rrp_guess,
+                  rrp_family=args.rrp_family,
                   clearance=args.clearance,
                   use_mgroup=args.use_mgroup, words=args.words,
                   clean_quiet=args.clean_quiet,

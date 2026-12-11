@@ -220,7 +220,8 @@ def campaign_at(plan, canon, code: str, day) -> str:
             or ('(nationwide)' if nat else NO_CAMP))
 
 
-def rrp_of(plan, code: str, since=None, strict: bool = True):
+def rrp_of(plan, code: str, since=None, strict: bool = True,
+           family: bool = False):
     """The list price the plan quotes for a product: **the latest one.**
 
     A list price is one number. It does not depend on which six months
@@ -249,7 +250,17 @@ def rrp_of(plan, code: str, since=None, strict: bool = True):
     the `--rrp-guess` fallback below to the window, which is a guess
     either way.
     """
-    cands, _ = plan.candidates(PM.code_norm(code))
+    cands, how = plan.candidates(PM.code_norm(code))
+    # **Its own line, or none.** `candidates` answers a code it does not
+    # have with a sibling's lines - the same model in another colour,
+    # planned alike - which is right for knowing what campaign runs and
+    # wrong for a list price. AR40H12C1AMXSA took AR40H12C1AMNSA's RRP,
+    # so it had one, so the monthly price list was never read, so two
+    # trims the file prices apart came out at the same price. A product
+    # the plan does not name has no RRP of its own; the price list does
+    # name it, and that is where to go.
+    if not family and how != 'code':
+        cands = []
     named = [(c.get('end') or c.get('start'), c['prices']['RRP'])
              for c in cands if (c['prices'].get('RRP') or 0) > 0]
     if named:
@@ -349,9 +360,11 @@ def price_list(folder: Path, ym: int, say=print) -> dict:
 
 def rrp_source(plan, code: str, since=None) -> str:
     """Which source `rrp_of` took the list price from."""
-    cands, _ = plan.candidates(PM.code_norm(code))
+    cands, how = plan.candidates(PM.code_norm(code))
+    if how != 'code':
+        return 'nothing'
     if any((c['prices'].get('RRP') or 0) > 0 for c in cands):
-        return "the plan\u2019s RRP"
+        return "the plan\u2019s RRP, on its own line"
     return 'nothing'
 
 
@@ -3208,7 +3221,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             price_unplanned: bool = False,
             gscm: str = 'gscm',
             sheet_levels: bool = False,
-            rrp_guess: bool = False) -> dict:
+            rrp_guess: bool = False,
+            rrp_family: bool = False) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3552,7 +3566,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
 
     def rrp_at(c):
         if c not in rrp_cache:
-            got = rrp_of(plan, c, since, strict=not rrp_guess)
+            got = rrp_of(plan, c, since, strict=not rrp_guess,
+                         family=rrp_family)
             if not got:
                 got = spare.get(PM.code_norm(c))
                 if got:
@@ -4919,6 +4934,13 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
+    ap.add_argument('--rrp-family', action='store_true',
+                    help='let a product take a sibling\u2019s list price '
+                         'where the plan has no line of its own - the '
+                         'same model in another colour. Off: it has no '
+                         'RRP, and the monthly price list answers for '
+                         'it, which is the only place the two trims are '
+                         'priced apart')
     ap.add_argument('--rrp-guess', action='store_true',
                     help='where the promotion plan has no RRP, take the '
                          'highest of whatever other prices the line '
@@ -5184,6 +5206,7 @@ def main() -> int:
                   price_unplanned=args.price_unplanned,
                   gscm=args.gscm, sheet_levels=args.sheet_levels,
                   rrp_guess=args.rrp_guess,
+                  rrp_family=args.rrp_family,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,
