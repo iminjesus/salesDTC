@@ -3247,10 +3247,10 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             price_unplanned: bool = False,
             gscm: str = 'gscm',
             sheet_levels: bool = False,
-            rrp_guess: bool = True,
-            rrp_family: bool = True,
+            rrp_guess: bool = False,
+            rrp_family: bool = False,
             plan_first: bool = True,
-            own_last: bool = True) -> dict:
+            own_last: bool = False) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -4978,8 +4978,8 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
-    ap.add_argument('--own-first', dest='own_last',
-                    action='store_false',
+    ap.add_argument('--own-last', dest='own_last',
+                    action='store_true',
                     help='put the product\u2019s own ASP and its '
                          'price-list price above the groups. On by '
                          'default they sit below, which is the order '
@@ -4992,16 +4992,16 @@ def main() -> int:
                          'monthly price list. Off: the price list leads, '
                          'because it prices a material a month and the '
                          'plan quotes one RRP for a whole model')
-    ap.add_argument('--own-line-rrp', dest='rrp_family',
-                    action='store_false',
+    ap.add_argument('--rrp-family', dest='rrp_family',
+                    action='store_true',
                     help='let a product take a sibling\u2019s list price '
                          'where the plan has no line of its own - the '
                          'same model in another colour. Off: it has no '
                          'RRP, and the monthly price list answers for '
                          'it, which is the only place the two trims are '
                          'priced apart')
-    ap.add_argument('--no-rrp-guess', dest='rrp_guess',
-                    action='store_false',
+    ap.add_argument('--rrp-guess', dest='rrp_guess',
+                    action='store_true',
                     help='where the promotion plan has no RRP, take the '
                          'highest of whatever other prices the line '
                          'quotes instead of going to the monthly price '
