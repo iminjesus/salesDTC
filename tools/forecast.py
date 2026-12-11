@@ -139,6 +139,12 @@ def fill_blanks(kept: dict, chain: dict, folder: Path = None,
     """
     filled = 0
     how = collections.Counter()
+    # Which of the filled ones the price list does not carry. A cell
+    # filled from a neighbour when the product's own price was sitting
+    # in the file is a bug; one filled because the file does not have
+    # the product is a gap in the file. The two look identical in the
+    # sheet and are fixed in different places.
+    absent: dict = {}
     for ym, out in kept.items():
         spare = (RP.price_list(folder, (2000 + ym // 100) * 100 + ym % 100,
                                say=lambda *a: None)
@@ -161,6 +167,8 @@ def fill_blanks(kept: dict, chain: dict, folder: Path = None,
             v0 = spare.get(PM.code_norm(code))     # 0 its own selling price
             if v0:
                 got, why = v0, 'its own price in the price list'
+            elif spare:
+                absent.setdefault(ym, []).append(code)
             for other, o in kept.items():          # 1 another month
                 if got is not None:
                     break
@@ -199,6 +207,15 @@ def fill_blanks(kept: dict, chain: dict, folder: Path = None,
             'one: `how` reads `filled` and `rung` says what was used.')
         for why, cnt in how.most_common(6):
             say(f'    {cnt:>6,}  {why}')
+    for ym, codes in absent.items():
+        say(f'\n  {len(codes):,} of them are NOT in the monthly price '
+            f'list for {tag(ym)}. That is a gap in the file, not in the\n'
+            '  model - their own price cannot be used because it is not '
+            'there. A few:')
+        say(f'    {", ".join(sorted(codes)[:8])}'
+            + (f' ... and {len(codes) - 8:,} more' if len(codes) > 8
+               else ''))
+        break
     return filled
 
 
