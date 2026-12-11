@@ -311,22 +311,26 @@ def main(argv=None) -> int:
                          'which is the one way the month\u2019s own plan '
                          'reaches the discount under --blind, and so the '
                          'one thing that can make two months differ')
-    ap.add_argument('--blind', default='sku',
+    ap.add_argument('--blind', default='range',
                     choices=('sku', 'range', 'mgroup', 'div3', 'div1'),
                     help='where the borrowing starts for a month priced '
                          'blind. `sku` asks the product\u2019s own record '
                          'first, which is the order the ladder is meant '
                          'to run in; `range` skips it and starts at the '
                          'model family')
-    ap.add_argument('--own-last', action='store_true',
+    ap.add_argument('--own-first', dest='own_last',
+                    action='store_false',
                     help='put the product\u2019s own ASP and price-list price below\n'
                          '                         the groups - the order the model was measured in')
-    ap.add_argument('--plan-first', action='store_true',
+    ap.add_argument('--list-first', dest='plan_first',
+                    action='store_false',
                     help='read the plan\u2019s RRP before the monthly price list')
-    ap.add_argument('--rrp-family', action='store_true',
+    ap.add_argument('--own-line-rrp', dest='rrp_family',
+                    action='store_false',
                     help='let a product take a sibling\u2019s list price where '
                          'the plan has no line of its own')
-    ap.add_argument('--rrp-guess', action='store_true',
+    ap.add_argument('--no-rrp-guess', dest='rrp_guess',
+                    action='store_false',
                     help='where the plan has no RRP, take the highest of '
                          'whatever other prices the line quotes instead '
                          'of going to the monthly price list')
