@@ -2586,6 +2586,7 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
               clean_quiet: bool = False, trim_in=None,
               words: bool = False, blind=None,
               quote_new: bool = False, plan_days: bool = False,
+              net_at=None,
               plan_gifts: bool = False, deep_plan: float = 0.0,
               deep_takeup: float = 1.0, deep_in=None):
     """One material's re-priced month, and how it was arrived at.
@@ -2840,6 +2841,18 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                 if d is not None:
                     took['its own record'] += 1
                     return 'off', d, f'its blended rate - {why}'
+            # **Its own selling price, before any group's rate.** A
+            # product the window never sold has no record to read, and
+            # the next thing that knows anything about *it* - rather
+            # than about its neighbours - is the monthly price list,
+            # which prices it by name and by month. Borrowing a group's
+            # discount and applying it to that same number would be
+            # discounting a price that is already a selling price.
+            if net_at is not None:
+                v = net_at(code)
+                if v:
+                    took['its own price in the price list'] += 1
+                    return 'at', v, f'its price-list price - {why}'
             for sc, name in ladder[max(0, at - 1):deep]:
                 if sc[1] is None:
                     continue
@@ -3763,6 +3776,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                 code, plan, canon, hist, levels, days,
                 it['aud'] if has_base else None,
                 scope=scope, rrp_at=rrp_at, new_cap=new_cap,
+                net_at=lambda c: spare.get(PM.code_norm(c)),
                 plan_days=plan_days, plan_gifts=plan_gifts,
                 deep_plan=deep_plan, deep_takeup=deep_takeup,
                 deep_in=in_deep,
