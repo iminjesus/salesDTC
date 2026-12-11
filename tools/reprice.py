@@ -2841,13 +2841,15 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                 if d is not None:
                     took['its own record'] += 1
                     return 'off', d, f'its blended rate - {why}'
-            # **Its own selling price, before any group's rate.** A
-            # product the window never sold has no record to read, and
-            # the next thing that knows anything about *it* - rather
-            # than about its neighbours - is the monthly price list,
-            # which prices it by name and by month. Borrowing a group's
-            # discount and applying it to that same number would be
-            # discounting a price that is already a selling price.
+            # Everything the product knows about itself, before
+            # anything borrowed. Its own rate above; then **what it
+            # actually took**, which is realised money and beats a
+            # number off a price sheet; then its own row in the price
+            # list, which at least names it. Only after all three does
+            # a group get asked, and a group is other products.
+            if own_asp:
+                took['its own ASP'] += 1
+                return 'at', own_asp, f'its ASP - {why}'
             if net_at is not None:
                 v = net_at(code)
                 if v:
@@ -2861,9 +2863,6 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                     took[sc[0]] += 1
                     at_ = RUNG_NAME.get(sc[0], sc[0])
                     return 'off', d, f'{at_} ({name}) blended - {why}'
-            if own_asp:
-                took['its own ASP'] += 1
-                return 'at', own_asp, f'its ASP - {why}'
             # Nothing of its own and no group either: a launch. The
             # blend has nothing to blend, and the plan quotes a price
             # for exactly this case - it is the one thing known in
