@@ -2586,7 +2586,7 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
               clean_quiet: bool = False, trim_in=None,
               words: bool = False, blind=None,
               quote_new: bool = False, plan_days: bool = False,
-              net_at=None,
+              net_at=None, own_last: bool = False,
               plan_gifts: bool = False, deep_plan: float = 0.0,
               deep_takeup: float = 1.0, deep_in=None):
     """One material's re-priced month, and how it was arrived at.
@@ -2847,10 +2847,10 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
             # number off a price sheet; then its own row in the price
             # list, which at least names it. Only after all three does
             # a group get asked, and a group is other products.
-            if own_asp:
+            if own_asp and not own_last:
                 took['its own ASP'] += 1
                 return 'at', own_asp, f'its ASP - {why}'
-            if net_at is not None:
+            if net_at is not None and not own_last:
                 v = net_at(code)
                 if v:
                     took['its own price in the price list'] += 1
@@ -2863,6 +2863,20 @@ def price_for(code, plan, canon, hist, levels, days, gscm, say_why=None,
                     took[sc[0]] += 1
                     at_ = RUNG_NAME.get(sc[0], sc[0])
                     return 'off', d, f'{at_} ({name}) blended - {why}'
+            if own_last:
+                # The order the model was measured in: a thin product's
+                # own record is a noisy estimate of its own price and a
+                # model family is not, so the family is asked first and
+                # the product's own ASP is what is left when no group
+                # can answer.
+                if own_asp:
+                    took['its own ASP'] += 1
+                    return 'at', own_asp, f'its ASP - {why}'
+                if net_at is not None:
+                    v = net_at(code)
+                    if v:
+                        took['its own price in the price list'] += 1
+                        return 'at', v, f'its price-list price - {why}'
             # Nothing of its own and no group either: a launch. The
             # blend has nothing to blend, and the plan quotes a price
             # for exactly this case - it is the one thing known in
@@ -3235,7 +3249,8 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
             sheet_levels: bool = False,
             rrp_guess: bool = False,
             rrp_family: bool = False,
-            plan_first: bool = False) -> dict:
+            plan_first: bool = False,
+            own_last: bool = False) -> dict:
     """{code: {...}} - the re-priced month, with how each price was reached.
 
     `also` is {code: price} for materials the month's plan leaves out but
@@ -3776,6 +3791,7 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
                 it['aud'] if has_base else None,
                 scope=scope, rrp_at=rrp_at, new_cap=new_cap,
                 net_at=lambda c: spare.get(PM.code_norm(c)),
+                own_last=own_last,
                 plan_days=plan_days, plan_gifts=plan_gifts,
                 deep_plan=deep_plan, deep_takeup=deep_takeup,
                 deep_in=in_deep,
@@ -4962,6 +4978,12 @@ def main() -> int:
                          'says what was offered, not what was taken - but '
                          'being wrong about take-up on a 10%% offer costs a '
                          'few points and ignoring a 60%% one costs sixty')
+    ap.add_argument('--own-last', action='store_true',
+                    help='put the product\u2019s own ASP and its '
+                         'price-list price below the groups, which is '
+                         'the order the model was measured in: a thin '
+                         'product\u2019s own record is a noisy estimate '
+                         'of its own price and a model family is not')
     ap.add_argument('--plan-first', action='store_true',
                     help='read the promotion plan\u2019s RRP before the '
                          'monthly price list. Off: the price list leads, '
@@ -5240,7 +5262,7 @@ def main() -> int:
                   gscm=args.gscm, sheet_levels=args.sheet_levels,
                   rrp_guess=args.rrp_guess,
                   rrp_family=args.rrp_family,
-                  plan_first=args.plan_first,
+                  plan_first=args.plan_first, own_last=args.own_last,
                   history_to=((2000 + args.history_to // 100) * 100
                               + args.history_to % 100)
                   if args.history_to else None,

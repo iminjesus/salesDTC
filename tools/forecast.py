@@ -318,6 +318,9 @@ def main(argv=None) -> int:
                          'first, which is the order the ladder is meant '
                          'to run in; `range` skips it and starts at the '
                          'model family')
+    ap.add_argument('--own-last', action='store_true',
+                    help='put the product\u2019s own ASP and price-list price below\n'
+                         '                         the groups - the order the model was measured in')
     ap.add_argument('--plan-first', action='store_true',
                     help='read the plan\u2019s RRP before the monthly price list')
     ap.add_argument('--rrp-family', action='store_true',
@@ -445,6 +448,7 @@ def main(argv=None) -> int:
                   rrp_guess=args.rrp_guess, _blind=args.blind,
                   rrp_family=args.rrp_family,
                   plan_first=args.plan_first,
+                  own_last=args.own_last,
                   clearance=args.clearance,
                   use_mgroup=args.use_mgroup, words=args.words,
                   clean_quiet=args.clean_quiet,
