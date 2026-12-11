@@ -3591,6 +3591,23 @@ def reprice(folder: Path, ym: int, back: int, plan_stems, say=print,
 
     spare = price_list(folder, ym, say=say)
     spare_used: set = set()
+    # **How much of this month's book the price list actually covers.**
+    # The loader says how many rows it read, which is a fact about the
+    # file and not about the question: a file of two thousand materials
+    # that holds none of the ones being priced reads as a success. The
+    # overlap is the number that matters, and without it a rung that
+    # never fires looks exactly like a rung that was never needed.
+    if spare:
+        want = {PM.code_norm(c) for c in planned['items']}
+        hit = want & set(spare)
+        say(f'  of the {len(want):,} material(s) being priced, '
+            f'{len(hit):,} are in the price list and '
+            f'{len(want) - len(hit):,} are not')
+        if len(want) - len(hit):
+            miss = sorted(want - set(spare))
+            say(f'    not in it: {", ".join(miss[:8])}'
+                + (f' ... and {len(miss) - 8:,} more' if len(miss) > 8
+                   else ''))
 
     def rrp_at(c):
         """The list price: the monthly price list first, then the plan.
